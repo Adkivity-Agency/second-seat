@@ -73,3 +73,7 @@ The `web` folder is a small Vercel app (plain HTML and two serverless functions 
 ## Want it set up for you?
 
 Book a setup call with Adkivity and we'll install it with you, connect your email and calendar, and tune it to your business. [Link coming]
+
+## License and name
+
+The code is MIT licensed (see LICENSE), so you can use it, change it and build on it. "Second Seat" and "Adkivity" are trademarks of Adkivity. The code is MIT; the name isn't, so please don't call your copy Second Seat.
