@@ -38,6 +38,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
         <span>Your notes</span>
       </button>
+      <div class="trial-box" id="trialBox" hidden></div>
       <p class="side-made">An AI advisor by Adkivity</p>
     </div>
   </aside>
@@ -64,7 +65,7 @@
     <!-- 1. Start -->
     <section id="start" class="view" aria-labelledby="startTitle" hidden>
       <div class="intro">
-        <p class="eyebrow">Built for home service owners</p>
+        <p class="eyebrow">Free for 30 days</p>
         <h1 id="startTitle">Your business advisor, <span class="hl">ready in 3 minutes.</span></h1>
         <p class="lead">Tell it about your company. It reads your site, your reviews, your competitors and your market. Then just ask, like you'd ask a sharp partner.</p>
       </div>
@@ -89,8 +90,9 @@
           <label for="city">City and state</label>
           <input id="city" name="city" autocomplete="address-level2" required placeholder="Example: Tampa, FL">
         </div>
-        <details class="more">
-          <summary>Add your website and more <span class="opt">optional</span></summary>
+        <div class="more">
+          <button type="button" class="more-toggle" id="moreBtn" aria-expanded="false" aria-controls="morePanel">Add your website and more <span class="opt">optional</span></button>
+          <div id="morePanel" hidden>
           <div class="field">
             <label for="website">Website</label>
             <input id="website" name="website" type="url" inputmode="url" autocomplete="url" placeholder="yourcompany.com">
@@ -129,11 +131,12 @@
               <ul class="chips" id="startFileList" aria-live="polite"></ul>
             </div>
           </div>
-        </details>
+                  </div>
+        </div>
 
         <p class="form-error" id="startError" role="alert" hidden></p>
-        <button type="submit" class="btn primary big">Learn my business <span class="arrow" aria-hidden="true">&rarr;</span></button>
-        <p class="fine">No sign-up. Your notes stay in this browser on this device. It's an AI, so double-check anything big before you act on it. <a href="/privacy.html">How your info is used</a>.</p>
+        <button type="submit" class="btn primary big">Start my free 30 days <span class="arrow" aria-hidden="true">&rarr;</span></button>
+        <p class="fine">Free for 30 days, no card. It's an AI, so double-check anything big before you act on it. <a href="/privacy.html">How your info is used</a>.</p>
       </form>
       <footer class="foot">
         <a href="/privacy.html">Privacy</a>
@@ -141,6 +144,36 @@
         <a href="/accessibility.html">Accessibility</a>
         <span>Made by Adkivity</span>
       </footer>
+    </section>
+
+    <!-- 1b. Save the trial -->
+    <section id="signup" class="view" aria-labelledby="signupTitle" hidden>
+      <div class="intro">
+        <p class="eyebrow">Step 2 of 2</p>
+        <h1 id="signupTitle" class="h2">Where should we <span class="hl">save your trial?</span></h1>
+        <p class="lead small">So your 30 days and your notes are tied to you. No password.</p>
+      </div>
+      <form id="signupForm" class="card form" novalidate>
+        <div class="field">
+          <label for="suName">Your name</label>
+          <input id="suName" name="name" autocomplete="name" required placeholder="First and last name">
+        </div>
+        <div class="field">
+          <label for="suEmail">Email</label>
+          <input id="suEmail" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@yourcompany.com">
+        </div>
+        <div class="field">
+          <label for="suPhone">Mobile <span class="opt">optional</span></label>
+          <input id="suPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(407) 555-0182">
+        </div>
+        <label class="check"><input type="checkbox" id="suSmsT" name="sms_transactional"> Text me about this request. Msg and data rates may apply. Reply STOP to opt out.</label>
+        <label class="check"><input type="checkbox" id="suSmsM" name="sms_marketing"> Also text me tips and offers. Optional.</label>
+        <input type="text" name="hp_x9" id="suHp" tabindex="-1" autocomplete="off" class="sr" aria-label="Leave this empty">
+        <p class="form-error" id="signupError" role="alert" hidden></p>
+        <button type="submit" class="btn primary big" id="signupBtn">Learn my business <span class="arrow" aria-hidden="true">&rarr;</span></button>
+        <p class="fine">Adkivity may call or email you about your trial. <a href="/privacy.html">How your info is used</a>.</p>
+        <button type="button" class="btn ghost" id="signupBack">Back</button>
+      </form>
     </section>
 
     <!-- 2. Learning -->

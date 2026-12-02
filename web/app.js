@@ -46,7 +46,7 @@
 
   // ---------- views ----------
   function show(view) {
-    for (const v of ["start", "learning", "chat"]) $(v).hidden = v !== view;
+    for (const v of ["start", "signup", "learning", "chat"]) $(v).hidden = v !== view;
     document.body.classList.toggle("in-chat", view === "chat");
     $("menuBtn").hidden = view !== "chat";
     if (typeof setVoiceBtn === "function") setVoiceBtn();
@@ -203,8 +203,88 @@
     $("startError").hidden = true;
     state.profile = profile;
     save();
+    // Hosted trial: save the lead before the research starts. Local mode is the owner's own.
+    if (!state.trial && !LOCAL) { show("signup"); $("suName").focus(); return; }
     learn();
   });
+
+  // ---------- 1b. trial sign-up ----------
+  const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const TRIAL_DAYS = 30;
+  const OFFER_DAY = 21;
+  const CALL = "tel:+13526052016";
+  let signupTries = 0;
+
+  $("moreBtn").addEventListener("click", () => {
+    const open = $("moreBtn").getAttribute("aria-expanded") !== "true";
+    $("moreBtn").setAttribute("aria-expanded", String(open));
+    $("morePanel").hidden = !open;
+  });
+  $("signupBack").addEventListener("click", () => show("start"));
+  $("signupForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("signupError");
+    err.hidden = true;
+    const name = $("suName").value.trim();
+    const email = $("suEmail").value.trim();
+    if (!name || !/^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(email)) {
+      err.textContent = !name ? "Add your name." : "Add a real email address.";
+      err.hidden = false;
+      return;
+    }
+    const btn = $("signupBtn");
+    btn.disabled = true;
+    const q = new URLSearchParams(location.search);
+    let saved = false;
+    try {
+      const res = await fetch("/api/signup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name, email, phone: $("suPhone").value.trim(),
+          company: state.profile.company, trade: state.profile.trade, city: state.profile.city,
+          sms_transactional: $("suSmsT").checked, sms_marketing: $("suSmsM").checked,
+          hp_x9: $("suHp").value, page_url: location.href.split("#")[0],
+          utm_source: q.get("utm_source"), utm_medium: q.get("utm_medium"), utm_campaign: q.get("utm_campaign"),
+          gclid: q.get("gclid"), fbclid: q.get("fbclid"),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) saved = true;
+      else if (res.status === 400) { err.textContent = data.error || "Check your details."; err.hidden = false; btn.disabled = false; return; }
+    } catch { /* network: handled below */ }
+    btn.disabled = false;
+    signupTries++;
+    if (!saved && signupTries < 2) {
+      err.textContent = "We couldn't save that just now. Press the button again.";
+      err.hidden = false;
+      return;
+    }
+    // Never block the owner from their trial because our save failed twice.
+    state.trial = { start: Date.now(), name, email, saved };
+    save();
+    learn();
+  });
+
+  function trialInfo() {
+    if (LOCAL) return null;
+    if (!state.trial && state.profile) { state.trial = { start: Date.now(), saved: false }; save(); }
+    if (!state.trial) return null;
+    const day = Math.floor((Date.now() - state.trial.start) / 86400000) + 1;
+    return { day, left: Math.max(0, TRIAL_DAYS - day + 1), over: day > TRIAL_DAYS };
+  }
+  function renderTrial() {
+    const t = trialInfo();
+    const box = $("trialBox");
+    if (!t) { box.hidden = true; return; }
+    box.hidden = false;
+    const pitch = t.over || t.day >= OFFER_DAY
+      ? `<p class="trial-pitch">Want all 7 systems built and running in your business? Book a strategy call.</p><a class="btn primary trial-cta" href="${CALL}">Call (352) 605-2016</a>`
+      : "";
+    box.innerHTML = t.over
+      ? `<p class="trial-days"><b>Your free 30 days are up.</b> Your notes are saved.</p>${pitch}`
+      : `<p class="trial-days">Free trial: <b>${t.left} day${t.left === 1 ? "" : "s"} left</b></p>${pitch}`;
+  }
 
   // ---------- 2. learning ----------
   async function learn() {
@@ -283,6 +363,7 @@
 
   function openChat() {
     show("chat");
+    renderTrial();
     renderList();
     renderThread();
     $("input").focus();
@@ -602,6 +683,13 @@
     const input = $("input");
     const text = input.value.trim();
     if (!text || busy) return;
+    const ti = trialInfo();
+    if (ti && ti.over) {
+      const row = aiRow(Object.assign(document.createElement("div"), { className: "msg ai", innerHTML: `${WHO}<p>Your free 30 days are up, so I can't take new questions. Your notes and chats are still here. To keep me working, or to get all 7 systems installed, call Adkivity at <a href="${CALL}">(352) 605-2016</a>.</p>` }));
+      $("thread").appendChild(row);
+      scrollDown();
+      return;
+    }
     busy = true;
     $("sendBtn").disabled = true;
     input.value = "";

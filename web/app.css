@@ -350,3 +350,18 @@ dialog::backdrop { background: rgba(26, 20, 48, 0.55); }
 .eyebrow { color: #a94409; }
 
 @media (max-width: 480px) { .lead { font-size: 15px; line-height: 1.45; } h1 { font-size: 30px; } }
+
+/* Trial clock in the sidebar */
+.trial-box { background: var(--night-2); border-radius: 12px; padding: 12px; margin-top: 6px; }
+.trial-days { margin: 0; font-size: 14px; color: #d6cfea; }
+.trial-days b { color: #fff; }
+.trial-pitch { margin: 8px 0; font-size: 14px; color: #fff; }
+.trial-cta { width: 100%; font-size: 16px; min-height: 44px; }
+.check { align-items: flex-start; font-size: 15px; }
+.check input { margin-top: 2px; flex: none; }
+
+/* Show/hide for the optional start fields */
+.more-toggle { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; cursor: pointer; font-weight: 700; font-size: 16px; text-align: left; padding: 0; color: var(--ink); }
+.more-toggle::before { content: "+"; width: 22px; font-size: 22px; color: var(--purple); }
+.more-toggle[aria-expanded="true"]::before { content: "\2212"; }
+.more .opt { margin-left: auto; }
