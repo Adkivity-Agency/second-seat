@@ -28,6 +28,7 @@ const WEB_NOTES = `
 - You are an AI. If anyone asks, say so plainly.
 `;
 
+persona = persona.replace(/## Money found\n\n[\s\S]*?(?=\n## Guardrails)/, "## Money found\n\nKeep the owner's money-found ledger with the log_money tool (see the notes below).\n");
 persona = persona.replace(/If they are missing, say so in one line, suggest running \/second-seat:setup, and still answer the question\./, "If they are missing, say so in one line and still answer the question.");
 
 const skillsDir = path.join(plugin, "skills");
