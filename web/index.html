@@ -15,16 +15,38 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
+  <div class="shell">
+  <aside id="sidebar" class="sidebar" aria-label="Your chats and connections">
+    <button type="button" class="btn primary new-chat" id="newChatBtn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      New chat
+    </button>
+    <h2 class="side-h" id="chatsHeading">Chats</h2>
+    <ul class="chat-list" id="chatList" aria-labelledby="chatsHeading"></ul>
+    <div class="side-foot">
+      <button type="button" class="side-link" id="connBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Connections</span><span class="dot" id="connDot" hidden></span>
+      </button>
+      <button type="button" class="side-link" id="notesBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <span>Your notes</span>
+      </button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <div class="main-col">
   <header class="top">
+    <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-controls="sidebar" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="sr">Show chats</span>
+    </button>
     <div class="brand">
       <span class="mark" aria-hidden="true"></span>
       <span class="name">Second Seat</span>
       <span class="tag">AI advisor</span>
     </div>
-    <nav class="top-actions" id="topActions" hidden>
-      <button type="button" class="btn ghost" id="notesBtn">Your notes</button>
-      <button type="button" class="btn ghost" id="newChatBtn">New chat</button>
-    </nav>
   </header>
 
   <main id="main">
@@ -149,6 +171,8 @@
       </form>
     </section>
   </main>
+  </div>
+  </div>
 
   <!-- Notes panel -->
   <dialog id="notesPanel" aria-labelledby="notesTitle">
@@ -164,6 +188,63 @@
       <div class="danger">
         <button type="button" class="btn ghost" id="eraseBtn">Erase everything and start over</button>
         <button type="button" class="btn danger-btn" id="eraseConfirm" hidden>Yes, erase it all</button>
+      </div>
+    </div>
+  </dialog>
+
+
+  <!-- Connections panel -->
+  <dialog id="connPanel" aria-labelledby="connTitle">
+    <div class="panel">
+      <h2 id="connTitle" class="h2">Connections</h2>
+      <p class="hint">Connect your tools so your advisor works from your real numbers and your own documents. It only reads. It never changes anything.</p>
+
+      <section class="conn" aria-labelledby="crmTitle">
+        <h3 id="crmTitle">CRM</h3>
+        <p class="conn-status" id="crmStatus">Not connected.</p>
+        <div class="field">
+          <label for="crmProvider">Your CRM</label>
+          <select id="crmProvider">
+            <option value="ghl">GoHighLevel</option>
+          </select>
+          <p class="hint">More CRMs are coming. Tell us which one you use.</p>
+        </div>
+        <div class="field">
+          <label for="crmKey">API key</label>
+          <input id="crmKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Private Integration key">
+          <p class="hint">In GoHighLevel: Settings, Private Integrations, Create new. Give it view access to Contacts and Opportunities, then copy the key.</p>
+        </div>
+        <div class="field">
+          <label for="crmLoc">Location ID</label>
+          <input id="crmLoc" autocomplete="off" spellcheck="false" placeholder="Settings, Business Profile">
+        </div>
+        <label class="check"><input type="checkbox" id="crmRemember"> Remember the key in this browser so I can refresh later</label>
+        <p class="form-error" id="crmError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn primary" id="crmRead">Connect and read</button>
+          <button type="button" class="btn soft" id="crmForget" hidden>Disconnect</button>
+        </div>
+        <p class="fine">Only totals go into your notes: lead counts by month and source, tags, pipeline stages, win rate and deal values. Never customer names, phones or emails. Your key is used for the read and isn't saved on our side.</p>
+      </section>
+
+      <section class="conn" aria-labelledby="driveTitle">
+        <h3 id="driveTitle">Google Drive</h3>
+        <p class="conn-status" id="driveStatus">Nothing read yet.</p>
+        <div class="field">
+          <label for="driveLinks">Folder or file links</label>
+          <textarea id="driveLinks" rows="3" placeholder="Paste a Google Drive folder link, or links to docs, one per line"></textarea>
+          <p class="hint">In Drive: Share, then General access: Anyone with the link, Viewer. Copy the link and paste it here. It reads Google Docs, Sheets, Slides, PDFs and text files, up to 15 at a time. For Word files, open them in Google Docs first.</p>
+        </div>
+        <p class="fine">Anyone with a link can open those files. If they're private, like contracts, turn sharing back off after it reads them.</p>
+        <p class="form-error" id="driveError" role="alert" hidden></p>
+        <ol class="steps" id="driveSteps" aria-live="polite"></ol>
+        <div class="actions">
+          <button type="button" class="btn primary" id="driveRead">Read my documents</button>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="btn soft" id="closeConn">Close</button>
       </div>
     </div>
   </dialog>

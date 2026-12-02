@@ -13,6 +13,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { KNOWLEDGE } from "./api/_knowledge.js";
 import { RESEARCH_SYSTEM, buildResearchForm } from "./api/research.js";
+import { crmSnapshot, CrmError } from "./api/_crm.js";
+import { readDrive, DriveError, DRIVE_SYSTEM } from "./api/_drive.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4321);
@@ -97,7 +99,7 @@ function noteFilter(emitText, emitNote) {
 
 function runClaude({ res, req, system, prompt, cwd, filterNotes }) {
   const send = (obj) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); };
-  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform" });
+  if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform" });
 
   const args = [
     "-p", prompt,
@@ -189,6 +191,52 @@ const server = http.createServer(async (req, res) => {
     const [file, type] = STATIC[url.pathname];
     res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
     fs.createReadStream(path.join(here, file)).pipe(res);
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/crm") {
+    const json = (status, obj) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
+    try {
+      const body = JSON.parse(await readBody(req, 100_000));
+      json(200, await crmSnapshot(body || {}));
+    } catch (err) {
+      if (err instanceof CrmError) json(400, { error: err.message });
+      else { console.error("crm:", err?.message); json(502, { error: "Couldn't reach the CRM. Try again in a minute." }); }
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/drive") {
+    let body;
+    try { body = JSON.parse(await readBody(req, 100_000)); } catch { body = {}; }
+    res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform" });
+    const send = (obj) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); };
+    let result;
+    try {
+      result = await readDrive(String(body.links || "").slice(0, 5000), (text) => send({ t: "status", text }));
+    } catch (err) {
+      send({ t: "error", text: err instanceof DriveError ? err.message : "Couldn't open those links. Try again." });
+      send({ t: "done" });
+      res.end();
+      return;
+    }
+    send({ t: "files", read: result.files.map((f) => f.name), skipped: result.skipped });
+    if (!result.files.length) {
+      send({ t: "error", text: "Nothing could be read. Make sure the folder or files are shared as \"Anyone with the link can view\"." });
+      send({ t: "done" });
+      res.end();
+      return;
+    }
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "second-seat-drive-"));
+    const names = result.files.map((f, i) => {
+      const base = `${String(i + 1).padStart(2, "0")} ${f.name}`.replace(/[^\w.\- ]+/g, "_").slice(0, 80);
+      const file = f.type === "pdf" ? (base.endsWith(".pdf") ? base : `${base}.pdf`) : `${base}.txt`;
+      fs.writeFileSync(path.join(cwd, file), f.type === "pdf" ? Buffer.from(f.base64, "base64") : f.text);
+      return file;
+    });
+    send({ t: "status", text: `Reading ${names.length} document${names.length === 1 ? "" : "s"} closely` });
+    const prompt = `The owner's documents are in your working folder: ${names.join(", ")}. Read every one with the Read tool, then write the digest.`;
+    runClaude({ res, req, system: DRIVE_SYSTEM, prompt, cwd, filterNotes: false });
     return;
   }
 

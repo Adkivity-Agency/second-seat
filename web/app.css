@@ -205,3 +205,63 @@ dialog::backdrop { background: rgba(23, 33, 28, 0.45); }
 .doc h2 { margin-top: 22px; }
 .doc a { display: inline-block; min-height: 44px; line-height: 44px; }
 .doc p a { min-height: 0; line-height: inherit; }
+
+/* ---------- Shell: sidebar with chat history ---------- */
+.shell { display: flex; min-height: 100dvh; }
+.main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sidebar {
+  display: none;
+  width: 280px; flex: none; background: var(--surface);
+  box-shadow: 1px 0 0 rgba(23, 33, 28, 0.04), 6px 0 18px rgba(23, 33, 28, 0.04);
+  padding: calc(env(safe-area-inset-top) + 12px) 12px 12px;
+  flex-direction: column; gap: 8px;
+  height: 100dvh; position: sticky; top: 0; overflow: hidden;
+}
+body.in-chat .sidebar { display: flex; }
+.new-chat { width: 100%; justify-content: flex-start; }
+.new-chat svg, .side-link svg { width: 20px; height: 20px; flex: none; }
+.side-h { font-size: 13px; font-weight: 650; color: var(--muted); margin: 10px 8px 2px; text-transform: none; }
+.chat-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.chat-list li { display: flex; align-items: center; border-radius: 10px; }
+.chat-list li:hover, .chat-list li.active { background: var(--accent-tint); }
+.chat-open { flex: 1; min-width: 0; min-height: 48px; border: 0; background: transparent; text-align: left; padding: 6px 8px; cursor: pointer; border-radius: 10px; display: flex; flex-direction: column; justify-content: center; }
+.chat-open .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-open .d { font-size: 12px; color: var(--muted); }
+.chat-del { flex: none; width: 40px; height: 44px; border: 0; background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; opacity: 0.75; }
+.chat-del:hover { color: var(--danger); opacity: 1; }
+.chat-del svg { width: 18px; height: 18px; }
+.chat-confirm { display: flex; gap: 4px; padding: 4px; width: 100%; align-items: center; }
+.chat-confirm span { flex: 1; font-size: 14px; padding-left: 6px; }
+.chat-confirm .btn { min-height: 40px; padding: 6px 10px; font-size: 14px; }
+.chat-empty { color: var(--muted); font-size: 14px; padding: 8px; }
+.side-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; }
+.side-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border: 0; background: transparent; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 650; color: var(--ink); text-align: left; }
+.side-link:hover { background: var(--accent-tint); }
+.side-link .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: auto; }
+.menu-btn { color: var(--ink); margin-right: 2px; }
+.scrim { position: fixed; inset: 0; background: rgba(23, 33, 28, 0.45); z-index: 20; }
+.scrim[hidden] { display: none; }
+
+@media (max-width: 959px) {
+  body.in-chat .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 30; height: 100dvh;
+    transform: translateX(-105%); transition: transform 0.2s ease; visibility: hidden;
+  }
+  body.drawer-open .sidebar { transform: none; visibility: visible; }
+  .top { justify-content: flex-start; }
+}
+@media (min-width: 960px) {
+  .menu-btn { display: none !important; }
+}
+
+/* ---------- Connections panel ---------- */
+.conn { background: var(--bg); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.conn h3 { margin: 0; font-size: 18px; }
+.conn-status { margin: 0; font-size: 15px; color: var(--muted); }
+.conn-status.ok { color: var(--accent); font-weight: 650; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 400; min-height: 44px; }
+.check input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--accent); box-shadow: none; }
+.conn .steps:empty { display: none; }
+
+/* hidden always wins over component display rules */
+[hidden] { display: none !important; }

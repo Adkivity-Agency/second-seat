@@ -115,7 +115,7 @@ export async function runLoop({ system, messages, tools, effort, maxTokens, send
       max_tokens: maxTokens,
       system,
       messages: msgs,
-      tools,
+      ...(tools && tools.length ? { tools } : {}),
       thinking: { type: "adaptive" },
       output_config: { effort },
       cache_control: { type: "ephemeral" },

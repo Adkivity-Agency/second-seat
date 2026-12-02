@@ -7,24 +7,49 @@
   const KEY = "secondseat.v1";
   const MAX_FILE = 3 * 1024 * 1024;
 
-  let state = load() || { profile: null, brain: "", chat: [] };
+  let state = load() || {};
+  // Move older single-chat saves into the chat history.
+  if (Array.isArray(state.chat)) {
+    if (state.chat.length) {
+      const first = state.chat.find((m) => m.role === "user");
+      state.chats = [{ id: uid(), title: titleFrom(first ? first.content : "Chat"), updated: Date.now(), messages: state.chat }];
+      state.currentId = state.chats[0].id;
+    }
+    delete state.chat;
+  }
+  state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null, ...state };
   let busy = false;
   let pendingStartFiles = [];
   let pendingChatFiles = [];
 
   // ---------- storage ----------
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function titleFrom(text) {
+    const t = String(text || "").replace(/\s+/g, " ").trim();
+    return t.length > 60 ? `${t.slice(0, 57)}...` : t || "New chat";
+  }
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
   }
   function save() {
-    state.chat = state.chat.slice(-60);
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full: keep going in memory */ }
+    state.chats = state.chats.slice(0, 50);
+    for (const c of state.chats) c.messages = c.messages.slice(-60);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch {
+      // Storage full: drop the oldest chats until it fits.
+      while (state.chats.length > 1) {
+        state.chats.pop();
+        try { localStorage.setItem(KEY, JSON.stringify(state)); return; } catch { /* keep trimming */ }
+      }
+    }
   }
 
   // ---------- views ----------
   function show(view) {
     for (const v of ["start", "learning", "chat"]) $(v).hidden = v !== view;
-    $("topActions").hidden = view !== "chat";
+    document.body.classList.toggle("in-chat", view === "chat");
+    $("menuBtn").hidden = view !== "chat";
+    closeDrawer();
     window.scrollTo(0, 0);
   }
 
@@ -222,7 +247,7 @@
     if (brain) {
       state.brain = brain;
       state.researched = true;
-      state.chat = [];
+      state.currentId = null;
       pendingStartFiles = [];
       save();
       $("brainOut").innerHTML = md(brain);
@@ -248,21 +273,131 @@
   $("redo").addEventListener("click", () => { show("start"); $("company").focus(); });
 
   // ---------- 3. chat ----------
+  function current() { return state.chats.find((c) => c.id === state.currentId) || null; }
+  function messages() { return current()?.messages || []; }
+
   function openChat() {
     show("chat");
+    renderList();
     renderThread();
     $("input").focus();
   }
 
+  function startNewChat() {
+    if (busy) return;
+    state.currentId = null;
+    save();
+    renderList();
+    renderThread();
+    closeDrawer();
+    $("input").focus();
+  }
+
+  function openExisting(id) {
+    if (busy) return;
+    state.currentId = id;
+    save();
+    renderList();
+    renderThread();
+    closeDrawer();
+    $("input").focus();
+  }
+
+  function when(ts) {
+    const d = new Date(ts);
+    const now = new Date();
+    const days = Math.floor((now.setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86400000);
+    if (days <= 0) return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (days === 1) return "Yesterday";
+    if (days < 7) return d.toLocaleDateString("en-US", { weekday: "long" });
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function renderList() {
+    const list = $("chatList");
+    list.innerHTML = "";
+    const chats = [...state.chats].sort((a, b) => b.updated - a.updated);
+    if (!chats.length) {
+      const li = document.createElement("li");
+      li.className = "chat-empty";
+      li.textContent = "Your chats will show up here.";
+      list.appendChild(li);
+      return;
+    }
+    for (const c of chats) {
+      const li = document.createElement("li");
+      if (c.id === state.currentId) li.className = "active";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "chat-open";
+      if (c.id === state.currentId) open.setAttribute("aria-current", "true");
+      open.innerHTML = `<span class="t">${esc(c.title)}</span><span class="d">${esc(when(c.updated))}</span>`;
+      open.onclick = () => openExisting(c.id);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "chat-del";
+      del.innerHTML = `${TRASH}<span class="sr">Delete chat: ${esc(c.title)}</span>`;
+      del.onclick = () => {
+        li.innerHTML = "";
+        const box = document.createElement("div");
+        box.className = "chat-confirm";
+        box.innerHTML = `<span>Delete this chat?</span>`;
+        const yes = document.createElement("button");
+        yes.type = "button";
+        yes.className = "btn danger-btn";
+        yes.textContent = "Delete";
+        yes.onclick = () => {
+          state.chats = state.chats.filter((x) => x.id !== c.id);
+          if (state.currentId === c.id) state.currentId = null;
+          save();
+          renderList();
+          renderThread();
+        };
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "btn soft";
+        no.textContent = "Keep";
+        no.onclick = () => renderList();
+        box.append(yes, no);
+        li.appendChild(box);
+        no.focus();
+      };
+      li.append(open, del);
+      list.appendChild(li);
+    }
+  }
+
+  // Drawer on phones.
+  function openDrawer() {
+    document.body.classList.add("drawer-open");
+    $("scrim").hidden = false;
+    $("menuBtn").setAttribute("aria-expanded", "true");
+    $("newChatBtn").focus();
+  }
+  function closeDrawer() {
+    if (!document.body.classList.contains("drawer-open")) return;
+    document.body.classList.remove("drawer-open");
+    $("scrim").hidden = true;
+    $("menuBtn").setAttribute("aria-expanded", "false");
+  }
+  $("menuBtn").addEventListener("click", () => (document.body.classList.contains("drawer-open") ? closeDrawer() : openDrawer()));
+  $("scrim").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("drawer-open")) { closeDrawer(); $("menuBtn").focus(); } });
+
   function suggestions() {
     const p = state.profile || {};
-    return [
+    const s = [
       "What should I fix first to make more money?",
       "Write the text my techs send to ask for a Google review",
       `What should we post this week for ${p.trade ? p.trade.toLowerCase() : "the business"}?`,
       "Who's my toughest competitor and how do I beat them?",
-      "Are we priced right? Walk me through it",
     ];
+    if (state.crm?.readAt) s.unshift("Look at my CRM numbers. Where are we leaking leads?");
+    else s.push("Are we priced right? Walk me through it");
+    if (state.drive?.readAt) s.splice(2, 0, "Based on my documents, who should our ads target?");
+    return s.slice(0, 5);
   }
 
   function renderThread() {
@@ -273,15 +408,15 @@
       ? `I couldn't finish reading up on ${name} yet, so I'm working from what you told me. Ask me anything`
       : `I've read up on ${name}. Ask me anything`;
     const hello = { role: "assistant", content: `${opener}: leads, reviews, pricing, hiring, what to post, a tough customer. Tell me when something changes and I'll remember it.\n\nI'm an AI, so double-check anything big before you act on it.` };
-    thread.appendChild(msgEl(hello));
-    for (const m of state.chat) thread.appendChild(msgEl(m));
+    thread.appendChild(msgEl(hello, false));
+    for (const m of messages()) thread.appendChild(msgEl(m, true));
     renderSuggest();
     scrollDown();
   }
   function renderSuggest() {
     const box = $("suggest");
     box.innerHTML = "";
-    if (state.chat.length) return;
+    if (messages().length) return;
     for (const s of suggestions()) {
       const b = document.createElement("button");
       b.type = "button";
@@ -291,7 +426,7 @@
     }
   }
 
-  function msgEl(m) {
+  function msgEl(m, withTools) {
     const el = document.createElement("div");
     if (m.role === "user") {
       el.className = "msg user";
@@ -322,7 +457,7 @@
       el.appendChild(s);
     }
     if (m.sources?.length) el.appendChild(sourcesEl(m.sources));
-    if (m.content && state.chat.includes(m)) el.appendChild(toolsEl(m));
+    if (m.content && withTools) el.appendChild(toolsEl(m));
     return el;
   }
   function sourcesEl(items) {
@@ -359,14 +494,23 @@
     autosize();
     $("suggest").innerHTML = "";
 
+    let chat = current();
+    if (!chat) {
+      chat = { id: uid(), title: titleFrom(text), updated: Date.now(), messages: [] };
+      state.chats.unshift(chat);
+      state.currentId = chat.id;
+    }
+
     const files = pendingChatFiles;
     pendingChatFiles = [];
     renderChips($("chatFileList"), pendingChatFiles);
 
     const userMsg = { role: "user", content: text, files: files.map((f) => f.name) };
-    state.chat.push(userMsg);
+    chat.messages.push(userMsg);
+    chat.updated = Date.now();
     save();
-    $("thread").appendChild(msgEl(userMsg));
+    renderList();
+    $("thread").appendChild(msgEl(userMsg, true));
 
     const ai = { role: "assistant", content: "", sources: [], notes: [] };
     const el = document.createElement("div");
@@ -378,7 +522,7 @@
     const body = el.querySelector(".md");
     let raf = 0;
 
-    const history = state.chat.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
+    const history = chat.messages.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
     await stream("/api/chat", { brain: state.brain, messages: history, files }, (ev) => {
       if (ev.t === "status") working.textContent = ev.text;
       if (ev.t === "text") {
@@ -391,13 +535,21 @@
       if (ev.t === "error") ai.error = ev.text;
     });
 
-    if (ai.content || ai.error) {
-      if (ai.content) state.chat.push(ai);
-      else state.chat.pop(); // nothing came back: drop the question so they can retry
-      save();
+    if (ai.content) {
+      chat.messages.push(ai);
+    } else {
+      // Nothing came back: drop the question so they can retry.
+      chat.messages.pop();
+      if (!chat.messages.length) {
+        state.chats = state.chats.filter((c) => c.id !== chat.id);
+        state.currentId = null;
+      }
+      input.value = text;
     }
-    el.replaceWith(msgEl(ai));
-    if (!ai.content && ai.error) input.value = text;
+    chat.updated = Date.now();
+    save();
+    renderList();
+    el.replaceWith(msgEl(ai, Boolean(ai.content)));
     busy = false;
     $("sendBtn").disabled = false;
     scrollDown();
@@ -409,6 +561,19 @@
     const head = "## Notes from our chats";
     if (!state.brain.includes(head)) state.brain = `${state.brain.trim()}\n\n${head}`;
     state.brain = `${state.brain}\n- ${date} (${section}): ${note}`;
+    save();
+  }
+
+  // Replace a "## From your ..." block in the notes, or add it.
+  function setBrainSection(prefix, markdown) {
+    const lines = state.brain.split("\n");
+    const out = [];
+    let skipping = false;
+    for (const line of lines) {
+      if (/^## (?!#)/.test(line)) skipping = line.startsWith(`## ${prefix}`);
+      if (!skipping) out.push(line);
+    }
+    state.brain = `${out.join("\n").trim()}\n\n${markdown.trim()}\n`;
     save();
   }
 
@@ -449,15 +614,10 @@
     });
   }
 
-  // ---------- top bar + notes ----------
-  $("newChatBtn").addEventListener("click", () => {
-    if (busy) return;
-    state.chat = [];
-    save();
-    renderThread();
-    $("input").focus();
-  });
+  // ---------- sidebar buttons + notes ----------
+  $("newChatBtn").addEventListener("click", startNewChat);
   $("notesBtn").addEventListener("click", () => {
+    closeDrawer();
     $("brainEdit").value = state.brain || "";
     $("eraseConfirm").hidden = true;
     $("notesPanel").showModal();
@@ -472,10 +632,137 @@
   $("eraseBtn").addEventListener("click", () => { $("eraseConfirm").hidden = false; $("eraseConfirm").focus(); });
   $("eraseConfirm").addEventListener("click", () => {
     localStorage.removeItem(KEY);
-    state = { profile: null, brain: "", chat: [] };
+    state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null };
     $("notesPanel").close();
     $("startForm").reset();
     show("start");
+  });
+
+  // ---------- connections ----------
+  const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  function renderConn() {
+    const crm = state.crm;
+    const cs = $("crmStatus");
+    if (crm?.readAt) {
+      cs.textContent = `Connected to GoHighLevel. Last read ${crm.readAt}${crm.counts ? `: ${crm.counts.contacts.toLocaleString()} contacts and ${crm.counts.opportunities.toLocaleString()} deals looked at` : ""}.`;
+      cs.className = "conn-status ok";
+      $("crmRead").textContent = "Read again";
+      $("crmForget").hidden = false;
+      $("crmLoc").value = crm.locationId || "";
+      $("crmRemember").checked = Boolean(crm.key);
+      $("crmKey").placeholder = crm.key ? "Saved in this browser" : "Paste your key again to read again";
+    } else {
+      cs.textContent = "Not connected.";
+      cs.className = "conn-status";
+      $("crmRead").textContent = "Connect and read";
+      $("crmForget").hidden = true;
+    }
+    const dr = state.drive;
+    const ds = $("driveStatus");
+    if (dr?.readAt) {
+      ds.textContent = `Read ${dr.read.length} document${dr.read.length === 1 ? "" : "s"} on ${dr.readAt}. They're summed up in your notes.`;
+      ds.className = "conn-status ok";
+      $("driveRead").textContent = "Read again";
+      if (!$("driveLinks").value) $("driveLinks").value = dr.links || "";
+    } else {
+      ds.textContent = "Nothing read yet.";
+      ds.className = "conn-status";
+    }
+    $("connDot").hidden = !(crm?.readAt || dr?.readAt);
+  }
+  $("connBtn").addEventListener("click", () => {
+    closeDrawer();
+    $("crmError").hidden = true;
+    $("driveError").hidden = true;
+    renderConn();
+    $("connPanel").showModal();
+  });
+  $("closeConn").addEventListener("click", () => $("connPanel").close());
+
+  $("crmRead").addEventListener("click", async () => {
+    const err = $("crmError");
+    err.hidden = true;
+    const key = $("crmKey").value.trim() || state.crm?.key || "";
+    const locationId = $("crmLoc").value.trim();
+    if (!key || !locationId) {
+      err.textContent = "Add the API key and the Location ID.";
+      err.hidden = false;
+      return;
+    }
+    const btn = $("crmRead");
+    btn.disabled = true;
+    btn.textContent = "Reading your CRM";
+    try {
+      const res = await fetch("/api/crm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: $("crmProvider").value, key, locationId }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.markdown) throw new Error(data.error || "Couldn't read the CRM. Try again.");
+      setBrainSection("From your CRM", data.markdown);
+      state.crm = { provider: $("crmProvider").value, locationId, readAt: today(), counts: data.counts, key: $("crmRemember").checked ? key : undefined };
+      save();
+      $("crmKey").value = "";
+    } catch (e) {
+      err.textContent = e.message;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+      renderConn();
+    }
+  });
+  $("crmForget").addEventListener("click", () => {
+    state.crm = null;
+    setBrainSection("From your CRM", "");
+    $("crmKey").value = "";
+    $("crmLoc").value = "";
+    save();
+    renderConn();
+  });
+
+  $("driveRead").addEventListener("click", async () => {
+    const err = $("driveError");
+    err.hidden = true;
+    const links = $("driveLinks").value.trim();
+    if (!/google\.com/.test(links)) {
+      err.textContent = "Paste a Google Drive folder or file link.";
+      err.hidden = false;
+      return;
+    }
+    const btn = $("driveRead");
+    btn.disabled = true;
+    btn.textContent = "Reading";
+    const steps = $("driveSteps");
+    steps.innerHTML = "";
+    const step = (t) => {
+      const prev = steps.querySelector(".now");
+      if (prev) prev.classList.remove("now");
+      const li = document.createElement("li");
+      li.className = "now";
+      li.textContent = t;
+      steps.appendChild(li);
+      if (steps.children.length > 6) steps.children[0].remove();
+    };
+    let digest = "";
+    let read = [];
+    let skipped = [];
+    await stream("/api/drive", { links }, (ev) => {
+      if (ev.t === "status") step(ev.text);
+      if (ev.t === "files") { read = ev.read || []; skipped = ev.skipped || []; }
+      if (ev.t === "text") digest += ev.text;
+      if (ev.t === "error") { err.textContent = ev.text; err.hidden = false; }
+    });
+    const start = digest.indexOf("## From your Drive");
+    if (start >= 0) {
+      const body = digest.slice(start).replace("## From your Drive", `## From your Drive (read ${today()})`);
+      setBrainSection("From your Drive", body);
+      state.drive = { links, readAt: today(), read };
+      save();
+      steps.innerHTML = "";
+      step(`Read ${read.length}: ${read.join(", ")}`);
+    }
+    for (const s of skipped) step(`Skipped ${s.name}: ${s.skip}`);
+    const prev = steps.querySelector(".now");
+    if (prev) prev.classList.remove("now");
+    btn.disabled = false;
+    renderConn();
   });
 
   // ---------- boot ----------

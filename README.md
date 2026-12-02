@@ -14,7 +14,12 @@ It answers with your numbers, in your voice, and hands you a draft ready to send
 
 ## Try it in your browser
 
-No sign-up: [second-seat-five.vercel.app](https://second-seat-five.vercel.app). Type your company name, trade and city. It reads your website, your reviews, your competitors and your market, then you chat with it. Your notes stay in your browser.
+No sign-up: [second-seat-five.vercel.app](https://second-seat-five.vercel.app). Type your company name, trade and city. It reads your website, your reviews, your competitors and your market, then you chat with it. Your notes and every chat stay in your browser, listed in the sidebar.
+
+Under Connections you can also:
+
+- Connect GoHighLevel with a Private Integration key. It reads totals only (leads by month and source, tags, pipeline stages, win rate, deal values), never customer names or phone numbers.
+- Paste Google Drive links shared as "Anyone with the link can view." It reads your Docs, Sheets, Slides and PDFs (offers, contracts, service agreements, SOPs) and keeps a summary in your notes, so its messaging and targeting stay consistent with them.
 
 ## Use it inside Claude Code
 
