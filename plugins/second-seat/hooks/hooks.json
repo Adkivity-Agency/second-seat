@@ -1,0 +1,26 @@
+{
+  "description": "Second Seat: load the advisor and the owner's brain at start, and ask the owner before anything is sent, posted or published.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*(send|publish|create_post|schedule_message|schedule_publish|forward|reply).*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-sends.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

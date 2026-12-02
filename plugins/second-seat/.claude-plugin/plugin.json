@@ -1,0 +1,9 @@
+{
+  "name": "second-seat",
+  "description": "One AI advisor that learns your home service business and helps you get more leads, close more jobs, collect more reviews and get your time back.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Adkivity"
+  },
+  "keywords": ["home service", "contractors", "small business", "marketing", "sales", "operations"]
+}

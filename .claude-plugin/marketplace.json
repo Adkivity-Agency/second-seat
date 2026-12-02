@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "second-seat",
+  "description": "Second Seat: an AI advisor for home service business owners, built on Claude Code.",
+  "owner": {
+    "name": "Adkivity"
+  },
+  "plugins": [
+    {
+      "name": "second-seat",
+      "description": "One AI advisor that learns your home service business and helps you get more leads, close more jobs, collect more reviews and get your time back.",
+      "source": "./plugins/second-seat",
+      "category": "productivity"
+    }
+  ]
+}
