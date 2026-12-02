@@ -345,3 +345,8 @@ dialog::backdrop { background: rgba(26, 20, 48, 0.55); }
   #start .card { padding: 14px; }
   #start .form { gap: 10px; }
 }
+
+/* Orange as text uses the darker brand text orange (contrast 4.5:1+) */
+.eyebrow { color: #a94409; }
+
+@media (max-width: 480px) { .lead { font-size: 15px; line-height: 1.45; } h1 { font-size: 30px; } }
