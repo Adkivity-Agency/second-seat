@@ -66,6 +66,18 @@ Everything else, just ask.
 
 Your notes live in a folder on your computer (`~/SecondSeat/brain`) as plain text files you can open, edit or delete. Second Seat never asks for passwords or card numbers and won't save them.
 
+## Run it on your own Claude plan (local mode)
+
+If you have Claude Code signed in on your computer, you can run the same web app locally with no API key. The AI runs through your Claude plan.
+
+```
+cd web
+npm install
+npm run local
+```
+
+Then open http://localhost:4321. This is for your own use on your own computer. A personal Claude plan can't power the app for other people, so a shared link needs the API version below.
+
 ## Run your own copy of the web app
 
 The `web` folder is a small Vercel app (plain HTML and two serverless functions on the Claude API). Deploy that folder to Vercel and set `ANTHROPIC_API_KEY` in the project's environment variables. The advisor's playbooks live in `plugins/second-seat`; after editing them, run `npm run build:knowledge` in `web` so the web app uses the same ones.

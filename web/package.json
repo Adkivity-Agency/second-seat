@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:knowledge": "node scripts/build-knowledge.mjs"
+    "build:knowledge": "node scripts/build-knowledge.mjs",
+    "local": "node local-server.mjs"
   },
   "engines": {
     "node": ">=20"

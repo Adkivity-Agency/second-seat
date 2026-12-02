@@ -2,7 +2,7 @@
 // then stream back the notes ("brain") the advisor will use from now on.
 import { guard, jsonError, sse, runLoop, attachmentBlocks, WEB_TOOLS } from "./_lib.js";
 
-const SYSTEM = `You research one home service company so an AI advisor can coach its owner. Work like a sharp analyst with a day to prepare before meeting the owner.
+export const RESEARCH_SYSTEM = `You research one home service company so an AI advisor can coach its owner. Work like a sharp analyst with a day to prepare before meeting the owner.
 
 Research, in this order, using web search and web fetch:
 1. Their website: services, service area, offers, warranties, financing, about page, team, how they talk. Fetch the homepage and the most useful 2 to 4 pages.
@@ -46,11 +46,38 @@ export async function POST(request) {
   } catch {
     return jsonError("That request didn't come through right. Try again.");
   }
+  const built = buildResearchForm(p);
+  if (built.error) return jsonError(built.error);
+  const { company, form } = built;
+
+  const files = attachmentBlocks(Array.isArray(p.files) ? p.files : []);
+  const year = new Date().getFullYear();
+  const content = [
+    ...files,
+    { type: "text", text: `The owner filled this in:\n\n${form}\n\nThe current year is ${year}. Research this company and write the notes.` },
+  ];
+
+  return sse(async (send) => {
+    send({ t: "status", text: `Starting on ${company}` });
+    await runLoop({
+      system: RESEARCH_SYSTEM,
+      messages: [{ role: "user", content }],
+      tools: WEB_TOOLS(14, 8),
+      effort: "high",
+      maxTokens: 64000,
+      send,
+      maxIters: 8,
+    });
+  });
+}
+
+// Shared with local-server.mjs so both modes ask the same thing.
+export function buildResearchForm(p) {
   const clip = (v, n = 300) => String(v || "").trim().slice(0, n);
   const company = clip(p.company, 120);
   const trade = clip(p.trade, 80);
   const city = clip(p.city, 120);
-  if (!company || !trade || !city) return jsonError("Company name, trade and city are needed to start.");
+  if (!company || !trade || !city) return { error: "Company name, trade and city are needed to start." };
 
   const form = [
     `Company: ${company}`,
@@ -63,23 +90,5 @@ export async function POST(request) {
     `Anything else from the owner: ${clip(p.notes, 2000) || "nothing"}`,
   ].join("\n");
 
-  const files = attachmentBlocks(Array.isArray(p.files) ? p.files : []);
-  const year = new Date().getFullYear();
-  const content = [
-    ...files,
-    { type: "text", text: `The owner filled this in:\n\n${form}\n\nThe current year is ${year}. Research this company and write the notes.` },
-  ];
-
-  return sse(async (send) => {
-    send({ t: "status", text: `Starting on ${company}` });
-    await runLoop({
-      system: SYSTEM,
-      messages: [{ role: "user", content }],
-      tools: WEB_TOOLS(14, 8),
-      effort: "high",
-      maxTokens: 64000,
-      send,
-      maxIters: 8,
-    });
-  });
+  return { company, form };
 }
