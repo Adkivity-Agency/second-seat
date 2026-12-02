@@ -187,6 +187,15 @@ function runClaude({ res, req, system, prompt, cwd, filterNotes }) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
+  if (req.method === "GET" && /^\/assets\/[\w.-]+\.(woff2|webp|png|svg)$/.test(url.pathname)) {
+    const file = path.join(here, url.pathname);
+    if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    const type = { woff2: "font/woff2", webp: "image/webp", png: "image/png", svg: "image/svg+xml" }[url.pathname.split(".").pop()];
+    res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=86400" });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+
   if (req.method === "GET" && STATIC[url.pathname]) {
     const [file, type] = STATIC[url.pathname];
     res.writeHead(200, { "content-type": type, "cache-control": "no-store" });

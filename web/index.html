@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Second Seat: an AI advisor for your home service business</title>
   <meta name="description" content="Tell it about your company. It reads your website, your reviews and your market, then helps you get more leads, close more jobs and get your time back.">
-  <meta name="theme-color" content="#1E6B52">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6B52'/%3E%3Cpath d='M9 21c0-3 2.5-4.5 7-4.5S23 18 23 21' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='11' r='3.6' fill='white'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#1a1430">
+  <link rel="preload" href="/assets/aileron-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23633cb7'/%3E%3Cpath d='M9 21c0-3 2.5-4.5 7-4.5S23 18 23 21' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='11' r='3.6' fill='white'/%3E%3C/svg%3E">
   <link rel="canonical" href="https://second-seat-five.vercel.app/">
   <meta property="og:title" content="Second Seat: an AI advisor for your home service business">
   <meta property="og:description" content="Tell it about your company. It reads your website, your reviews and your market, then helps you run the business.">
@@ -17,7 +19,11 @@
 
   <div class="shell">
   <aside id="sidebar" class="sidebar" aria-label="Your chats and connections">
-    <button type="button" class="btn primary new-chat" id="newChatBtn">
+    <div class="side-brand">
+      <img class="logo" src="/assets/logo-white.webp" alt="Adkivity" width="65" height="28">
+      <span class="product"><span class="name">Second Seat</span></span>
+    </div>
+    <button type="button" class="btn new-chat" id="newChatBtn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       New chat
     </button>
@@ -32,6 +38,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
         <span>Your notes</span>
       </button>
+      <p class="side-made">An AI advisor by Adkivity</p>
     </div>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
@@ -43,17 +50,22 @@
       <span class="sr">Show chats</span>
     </button>
     <div class="brand">
-      <span class="mark" aria-hidden="true"></span>
-      <span class="name">Second Seat</span>
-      <span class="tag">AI advisor</span>
+      <img class="logo" src="/assets/logo-white.webp" alt="Adkivity" width="69" height="30">
+      <span class="bar-sep" aria-hidden="true"></span>
+      <span class="product"><span class="name">Second Seat</span><span class="tag">AI advisor for home service owners</span></span>
     </div>
+    <button type="button" class="voice-toggle" id="voiceBtn" aria-pressed="false" title="The advisor reads answers out loud in an AI voice">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="lbl-on">AI voice on</span><span class="lbl-off">AI voice off</span>
+    </button>
   </header>
 
   <main id="main">
     <!-- 1. Start -->
     <section id="start" class="view" aria-labelledby="startTitle" hidden>
       <div class="intro">
-        <h1 id="startTitle">Your business advisor, ready in 3 minutes.</h1>
+        <p class="eyebrow">Built for home service owners</p>
+        <h1 id="startTitle">Your business advisor, <span class="hl">ready in 3 minutes.</span></h1>
         <p class="lead">Tell it about your company. It reads your website, your reviews, your competitors and your market, then you just ask it things like you'd ask a sharp partner.</p>
       </div>
 
@@ -77,12 +89,13 @@
           <label for="city">City and state</label>
           <input id="city" name="city" autocomplete="address-level2" required placeholder="Example: Tampa, FL">
         </div>
-        <div class="field">
-          <label for="website">Website <span class="opt">optional</span></label>
-          <input id="website" name="website" type="url" inputmode="url" autocomplete="url" placeholder="yourcompany.com">
-        </div>
         <details class="more">
-          <summary>Add more so it's sharper <span class="opt">optional</span></summary>
+          <summary>Add your website and more <span class="opt">optional</span></summary>
+          <div class="field">
+            <label for="website">Website</label>
+            <input id="website" name="website" type="url" inputmode="url" autocomplete="url" placeholder="yourcompany.com">
+            <p class="hint">Skip it and it will look your company up.</p>
+          </div>
           <div class="field">
             <label for="gbp">Google Business Profile or Maps link</label>
             <input id="gbp" name="gbp" type="url" inputmode="url" placeholder="Paste the link">
@@ -119,7 +132,7 @@
         </details>
 
         <p class="form-error" id="startError" role="alert" hidden></p>
-        <button type="submit" class="btn primary big">Learn my business</button>
+        <button type="submit" class="btn primary big">Learn my business <span class="arrow" aria-hidden="true">&rarr;</span></button>
         <p class="fine">No sign-up. Your notes stay in this browser on this device. It's an AI, so double-check anything big before you act on it. <a href="/privacy.html">How your info is used</a>.</p>
       </form>
       <footer class="foot">
@@ -132,9 +145,13 @@
 
     <!-- 2. Learning -->
     <section id="learning" class="view" aria-labelledby="learnTitle" hidden>
-      <h1 id="learnTitle" class="h2">Learning <span id="learnCompany"></span></h1>
+      <div class="learn-head">
+        <div class="orb big thinking" id="learnOrb" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <h1 id="learnTitle" class="h2">Learning <span id="learnCompany"></span></h1>
+      </div>
       <p class="lead small" id="learnLead">This takes 1 to 3 minutes. It's reading your site, your reviews and your market.</p>
       <div class="card status-card">
+        <div class="progress" id="learnProgress" aria-hidden="true"><i></i></div>
         <ol class="steps" id="steps" aria-live="polite"></ol>
       </div>
       <article class="card brain md" id="brainOut" aria-live="off" hidden></article>
@@ -239,7 +256,7 @@
         <p class="form-error" id="driveError" role="alert" hidden></p>
         <ol class="steps" id="driveSteps" aria-live="polite"></ol>
         <div class="actions">
-          <button type="button" class="btn primary" id="driveRead">Read my documents</button>
+          <button type="button" class="btn purple" id="driveRead">Read my documents</button>
         </div>
       </section>
 

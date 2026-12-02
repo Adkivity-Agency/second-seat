@@ -49,6 +49,7 @@
     for (const v of ["start", "learning", "chat"]) $(v).hidden = v !== view;
     document.body.classList.toggle("in-chat", view === "chat");
     $("menuBtn").hidden = view !== "chat";
+    if (typeof setVoiceBtn === "function") setVoiceBtn();
     closeDrawer();
     window.scrollTo(0, 0);
   }
@@ -215,6 +216,8 @@
     $("learnError").hidden = true;
     $("learnActions").hidden = true;
     $("learnLead").textContent = "This takes 1 to 3 minutes. It's reading your site, your reviews and your market. Keep this page open.";
+    $("learnOrb").classList.add("thinking");
+    $("learnProgress").hidden = false;
 
     let text = "";
     let raf = 0;
@@ -242,6 +245,8 @@
 
     const prev = $("steps").querySelector(".now");
     if (prev) prev.classList.remove("now");
+    $("learnOrb").classList.remove("thinking");
+    $("learnProgress").hidden = true;
     const start = text.indexOf("#");
     const brain = (start >= 0 ? text.slice(start) : text).trim();
     if (brain) {
@@ -285,6 +290,7 @@
 
   function startNewChat() {
     if (busy) return;
+    voice.stop();
     state.currentId = null;
     save();
     renderList();
@@ -295,6 +301,7 @@
 
   function openExisting(id) {
     if (busy) return;
+    voice.stop();
     state.currentId = id;
     save();
     renderList();
@@ -440,6 +447,7 @@
       return el;
     }
     el.className = "msg ai";
+    el.innerHTML = WHO;
     const body = document.createElement("div");
     body.className = "md";
     body.innerHTML = md(m.content);
@@ -458,7 +466,16 @@
     }
     if (m.sources?.length) el.appendChild(sourcesEl(m.sources));
     if (m.content && withTools) el.appendChild(toolsEl(m));
-    return el;
+    return aiRow(el);
+  }
+  const ORB = '<div class="orb" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span></div>';
+  const WHO = '<div class="who"><b>Second Seat</b><span class="ai-tag">AI</span></div>';
+  function aiRow(el) {
+    const row = document.createElement("div");
+    row.className = "row-ai";
+    row.innerHTML = ORB;
+    row.appendChild(el);
+    return row;
   }
   function sourcesEl(items) {
     const d = document.createElement("details");
@@ -478,8 +495,105 @@
       setTimeout(() => (copy.textContent = "Copy"), 1800);
     };
     row.appendChild(copy);
+    if (voice.supported) {
+      const listen = document.createElement("button");
+      listen.type = "button";
+      listen.className = "btn soft";
+      listen.textContent = "Listen";
+      listen.onclick = () => {
+        if (voice.speakingBtn === listen) { voice.stop(); return; }
+        voice.stop();
+        voice.speakingBtn = listen;
+        listen.textContent = "Stop";
+        voice.say(m.content, listen.closest(".row-ai")?.querySelector(".orb"), () => { listen.textContent = "Listen"; if (voice.speakingBtn === listen) voice.speakingBtn = null; });
+      };
+      row.appendChild(listen);
+    }
     return row;
   }
+
+  // ---------- voice: reads answers out loud in an AI voice ----------
+  const voice = (() => {
+    const synth = window.speechSynthesis;
+    const supported = Boolean(synth && window.SpeechSynthesisUtterance);
+    let chosen = null;
+    let pending = 0;
+    let orb = null;
+    const pick = () => {
+      if (!supported) return;
+      const list = synth.getVoices().filter((v) => /^en(-|_)US/i.test(v.lang) || /^en/i.test(v.lang));
+      const pref = [/Natural/i, /Premium/i, /Enhanced/i, /Google US English/i, /Samantha/i, /Ava/i, /Allison/i, /Aaron/i];
+      for (const p of pref) { const v = list.find((x) => p.test(x.name)); if (v) { chosen = v; return; } }
+      chosen = list[0] || null;
+    };
+    if (supported) { pick(); synth.onvoiceschanged = pick; }
+    const clean = (t) => String(t || "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .split("\n").filter((l) => !/^\s*\|/.test(l)).join("\n")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[#>*_`]/g, "")
+      .replace(/^\s*[-\u2022]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const setOrb = (o, on) => { if (o) o.classList.toggle("talking", on); };
+    function speakChunk(text, o, done) {
+      const t = clean(text);
+      if (!supported || !t) { if (done) done(); return; }
+      const u = new SpeechSynthesisUtterance(t);
+      if (chosen) u.voice = chosen;
+      u.rate = 1.04;
+      u.pitch = 1;
+      pending++;
+      orb = o || orb;
+      u.onstart = () => setOrb(orb, true);
+      const end = () => { pending = Math.max(0, pending - 1); if (!pending) { setOrb(orb, false); if (done) done(); } };
+      u.onend = end;
+      u.onerror = end;
+      synth.speak(u);
+    }
+    return {
+      supported,
+      speakingBtn: null,
+      // A silent first call from a tap lets phones play speech later.
+      unlock() { if (supported && !this._unlocked) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); this._unlocked = true; } },
+      say(text, o, done) { speakChunk(text, o, done); },
+      // Streamed: speak each finished sentence as it arrives.
+      stream(o) {
+        let spoken = 0;
+        return {
+          push(full) {
+            const plain = full.replace(/```[\s\S]*?```/g, " ");
+            const re = /[.!?:](?=\s|$)|\n\n/g;
+            let last = -1, m;
+            while ((m = re.exec(plain))) if (m.index + 1 > spoken) last = m.index + 1;
+            if (last > spoken) { speakChunk(plain.slice(spoken, last), o); spoken = last; }
+          },
+          finish(full) { const plain = full.replace(/```[\s\S]*?```/g, " "); if (plain.length > spoken) speakChunk(plain.slice(spoken), o); spoken = plain.length; },
+        };
+      },
+      stop() {
+        if (!supported) return;
+        synth.cancel();
+        pending = 0;
+        document.querySelectorAll(".orb.talking").forEach((x) => x.classList.remove("talking"));
+        if (this.speakingBtn) { this.speakingBtn.textContent = "Listen"; this.speakingBtn = null; }
+      },
+    };
+  })();
+
+  function setVoiceBtn() {
+    const b = $("voiceBtn");
+    b.hidden = !voice.supported || !document.body.classList.contains("in-chat");
+    b.setAttribute("aria-pressed", state.voice === false ? "false" : "true");
+  }
+  $("voiceBtn").addEventListener("click", () => {
+    state.voice = state.voice === false;
+    if (!state.voice) voice.stop();
+    else voice.unlock();
+    save();
+    setVoiceBtn();
+  });
   function scrollDown() {
     requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }));
   }
@@ -515,26 +629,47 @@
     const ai = { role: "assistant", content: "", sources: [], notes: [] };
     const el = document.createElement("div");
     el.className = "msg ai";
-    el.innerHTML = `<div class="working">Thinking</div><div class="md"></div>`;
-    $("thread").appendChild(el);
+    el.innerHTML = `${WHO}<div class="working"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="status-line">Reading your notes</span></div><div class="shimmer" aria-hidden="true"><i></i><i></i><i></i></div><div class="md"></div>`;
+    const row = aiRow(el);
+    $("thread").appendChild(row);
     scrollDown();
+    const orb = row.querySelector(".orb");
+    orb.classList.add("thinking");
     const working = el.querySelector(".working");
+    const statusLine = el.querySelector(".status-line");
+    const shimmer = el.querySelector(".shimmer");
     const body = el.querySelector(".md");
     let raf = 0;
+    let gotStatus = false;
+    const setStatus = (t) => {
+      const span = document.createElement("span");
+      span.className = "status-line";
+      span.textContent = t;
+      working.querySelector(".status-line").replaceWith(span);
+    };
+    // Until the server says what it's doing, show what a person would be doing.
+    const idle = ["Reading your notes", "Thinking it through", "Checking what matters most", "Putting it in plain words"];
+    let idleAt = 0;
+    const idleTimer = setInterval(() => { if (!gotStatus && !ai.content) setStatus(idle[++idleAt % idle.length]); }, 2600);
+    const speak = state.voice !== false && voice.supported ? voice.stream(orb) : null;
+    if (speak) { voice.stop(); voice.unlock(); }
 
     const history = chat.messages.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
     await stream("/api/chat", { brain: state.brain, messages: history, files }, (ev) => {
-      if (ev.t === "status") working.textContent = ev.text;
+      if (ev.t === "status") { gotStatus = true; setStatus(ev.text); }
       if (ev.t === "text") {
+        if (!ai.content) { shimmer.remove(); working.hidden = true; orb.classList.remove("thinking"); }
         ai.content += ev.text;
-        working.textContent = "Writing";
-        if (!raf) raf = requestAnimationFrame(() => { raf = 0; body.innerHTML = md(ai.content); });
+        if (speak) speak.push(ai.content);
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; body.innerHTML = md(ai.content) + '<span class="caret" aria-hidden="true"></span>'; });
       }
       if (ev.t === "sources") ai.sources.push(...ev.items);
       if (ev.t === "note") { ai.notes.push(ev.note); addNote(ev.section, ev.note); }
       if (ev.t === "error") ai.error = ev.text;
     });
 
+    clearInterval(idleTimer);
+    if (speak && ai.content) speak.finish(ai.content);
     if (ai.content) {
       chat.messages.push(ai);
     } else {
@@ -549,7 +684,11 @@
     chat.updated = Date.now();
     save();
     renderList();
-    el.replaceWith(msgEl(ai, Boolean(ai.content)));
+    const done = msgEl(ai, Boolean(ai.content));
+    // Keep the live badge so it can keep talking.
+    done.querySelector(".orb").replaceWith(orb);
+    orb.classList.remove("thinking");
+    row.replaceWith(done);
     busy = false;
     $("sendBtn").disabled = false;
     scrollDown();
