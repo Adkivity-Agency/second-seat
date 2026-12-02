@@ -17,7 +17,7 @@
     }
     delete state.chat;
   }
-  state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null, ...state };
+  state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null, ledger: [], ...state };
   let busy = false;
   let pendingStartFiles = [];
   let pendingChatFiles = [];
@@ -364,6 +364,8 @@
   function openChat() {
     show("chat");
     renderTrial();
+    renderMoney();
+    renderReport();
     renderList();
     renderThread();
     $("input").focus();
@@ -544,6 +546,12 @@
       s.className = "saved";
       s.textContent = `Saved to your notes: ${n}`;
       el.appendChild(s);
+    }
+    for (const g of m.money || []) {
+      const x = document.createElement("div");
+      x.className = "money-add";
+      x.textContent = g.kind === "recovered" ? `Added to money recovered: ${usd(g.amount)} (${g.title})` : `Added to money found: ${usd(g.amount)} estimated (${g.title})`;
+      el.appendChild(x);
     }
     if (m.sources?.length) el.appendChild(sourcesEl(m.sources));
     if (m.content && withTools) el.appendChild(toolsEl(m));
@@ -753,6 +761,7 @@
       }
       if (ev.t === "sources") ai.sources.push(...ev.items);
       if (ev.t === "note") { ai.notes.push(ev.note); addNote(ev.section, ev.note); }
+      if (ev.t === "money") { (ai.money = ai.money || []).push(ev); addMoney(ev); }
       if (ev.t === "error") ai.error = ev.text;
     });
 
@@ -859,11 +868,111 @@
   $("eraseBtn").addEventListener("click", () => { $("eraseConfirm").hidden = false; $("eraseConfirm").focus(); });
   $("eraseConfirm").addEventListener("click", () => {
     localStorage.removeItem(KEY);
-    state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null };
+    state = { profile: null, brain: "", chats: [], currentId: null, crm: null, drive: null, ledger: [] };
     $("notesPanel").close();
     $("startForm").reset();
     show("start");
   });
+
+  // ---------- money-found ledger ----------
+  const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
+  function addMoney(ev) {
+    const key = `${ev.kind}:${ev.title.toLowerCase()}`;
+    if (state.ledger.some((x) => `${x.kind}:${x.title.toLowerCase()}` === key)) return;
+    state.ledger.unshift({ id: uid(), kind: ev.kind, title: ev.title, amount: ev.amount, math: ev.math, at: Date.now(), chatId: state.currentId });
+    save();
+    renderMoney(true);
+  }
+  function totals() {
+    let found = 0, won = 0;
+    for (const x of state.ledger) { if (x.kind === "recovered") won += x.amount; else found += x.amount; }
+    let drafts = 0;
+    for (const c of state.chats) for (const m of c.messages) if (m.role === "assistant" && /^>\s/m.test(m.content || "")) drafts++;
+    return { found, won, drafts };
+  }
+  function renderMoney(bump) {
+    const t = totals();
+    const el = $("moneyFound");
+    el.textContent = usd(t.found);
+    if (bump) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+    $("moneySub").textContent = state.ledger.length
+      ? `${t.won ? `${usd(t.won)} recovered. ` : ""}${t.drafts} draft${t.drafts === 1 ? "" : "s"} written`
+      : "Ask it what to fix first";
+  }
+  function renderLedger() {
+    const t = totals();
+    $("mpFound").textContent = usd(t.found);
+    $("mpWon").textContent = usd(t.won);
+    $("mpDrafts").textContent = String(t.drafts);
+    const list = $("ledgerList");
+    list.innerHTML = "";
+    if (!state.ledger.length) {
+      list.innerHTML = '<li class="ledger-empty">Nothing yet. Ask "What should I fix first to make more money?" and the finds land here.</li>';
+      return;
+    }
+    for (const x of state.ledger) {
+      const li = document.createElement("li");
+      const when = new Date(x.at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      li.innerHTML = `<span class="l-title">${esc(x.title)}</span><span class="l-amt ${x.kind === "recovered" ? "ok" : ""}">${usd(x.amount)}</span><span class="l-math">${esc(x.math)}</span><span class="l-meta">${x.kind === "recovered" ? "Recovered, you reported it" : "Found, an estimate"} on ${when}</span>`;
+      const drop = document.createElement("button");
+      drop.type = "button";
+      drop.className = "l-del";
+      drop.textContent = "Take off";
+      drop.setAttribute("aria-label", `Take ${x.title} off the list`);
+      drop.onclick = () => { state.ledger = state.ledger.filter((y) => y.id !== x.id); save(); renderLedger(); renderMoney(); };
+      li.appendChild(drop);
+      list.appendChild(li);
+    }
+  }
+  $("moneyBtn").addEventListener("click", () => { closeDrawer(); renderLedger(); $("moneyPanel").showModal(); });
+  $("closeMoney").addEventListener("click", () => $("moneyPanel").close());
+
+  // ---------- Monday report ----------
+  function reportDue() {
+    if (!state.profile || !state.brain) return false;
+    const last = state.lastReport || state.trial?.start || 0;
+    const now = new Date();
+    const days = (Date.now() - last) / 86400000;
+    if (!state.lastReport && days < 1) return false;
+    return (now.getDay() === 1 && new Date(last).toDateString() !== now.toDateString()) || days >= 7;
+  }
+  function renderReport() {
+    const due = reportDue();
+    $("reportBanner").hidden = !due;
+    $("reportDot").hidden = !due;
+  }
+  async function runReport() {
+    if (busy) return;
+    closeDrawer();
+    const btn = $("reportRun");
+    btn.disabled = true;
+    // Fresh CRM numbers first, when the key is remembered.
+    if (state.crm?.key && state.crm?.locationId) {
+      try {
+        const res = await fetch("/api/crm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: state.crm.provider || "ghl", key: state.crm.key, locationId: state.crm.locationId }) });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.markdown) {
+          setBrainSection("From your CRM", data.markdown);
+          state.crm.readAt = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+          state.crm.counts = data.counts;
+          save();
+        }
+      } catch { /* the report runs on the last snapshot */ }
+    }
+    const t = totals();
+    const recent = state.ledger.slice(0, 8).map((x) => `- ${x.kind}: ${x.title}, ${usd(x.amount)} (${x.math})`).join("\n") || "- nothing logged yet";
+    const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    state.currentId = null;
+    state.lastReport = Date.now();
+    save();
+    renderReport();
+    renderThread();
+    $("input").value = `Run my Monday report for ${date}.${state.crm?.readAt ? ` My CRM numbers were refreshed ${state.crm.readAt}.` : " My CRM isn't connected, so ask me for the numbers you need."}\n\nMoney ledger so far: ${usd(t.found)} found, ${usd(t.won)} recovered, ${t.drafts} draft${t.drafts === 1 ? "" : "s"} written.\n${recent}`;
+    btn.disabled = false;
+    send();
+  }
+  $("reportRun").addEventListener("click", runReport);
+  $("reportBtn").addEventListener("click", runReport);
 
   // ---------- connections ----------
   const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

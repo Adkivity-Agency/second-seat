@@ -29,7 +29,16 @@
     </button>
     <h2 class="side-h" id="chatsHeading">Chats</h2>
     <ul class="chat-list" id="chatList" aria-labelledby="chatsHeading"></ul>
+    <button type="button" class="money-card" id="moneyBtn">
+      <span class="money-label">Money found</span>
+      <span class="money-total" id="moneyFound">$0</span>
+      <span class="money-sub" id="moneySub">Ask it what to fix first</span>
+    </button>
     <div class="side-foot">
+      <button type="button" class="side-link" id="reportBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Monday report</span><span class="dot" id="reportDot" hidden></span>
+      </button>
       <button type="button" class="side-link" id="connBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span>Connections</span><span class="dot" id="connDot" hidden></span>
@@ -197,6 +206,10 @@
 
     <!-- 3. Chat -->
     <section id="chat" class="view chat" aria-label="Chat with your advisor" hidden>
+      <div class="report-banner" id="reportBanner" hidden>
+        <p><b>Your Monday report is ready to run.</b> Your numbers, the biggest leak and one move for the week.</p>
+        <button type="button" class="btn primary" id="reportRun">Run my report</button>
+      </div>
       <div class="thread" id="thread" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="suggest" id="suggest"></div>
       <form class="composer" id="composer">
@@ -242,6 +255,21 @@
     </div>
   </dialog>
 
+
+  <!-- Money found ledger -->
+  <dialog id="moneyPanel" aria-labelledby="moneyTitle">
+    <div class="panel">
+      <h2 id="moneyTitle" class="h2">Money found</h2>
+      <div class="money-sum">
+        <div><span class="money-label">Found (estimates)</span><span class="money-big" id="mpFound">$0</span></div>
+        <div><span class="money-label">Recovered (you reported)</span><span class="money-big ok" id="mpWon">$0</span></div>
+        <div><span class="money-label">Drafts written</span><span class="money-big" id="mpDrafts">0</span></div>
+      </div>
+      <p class="hint">Found is what your advisor spotted, with its math. Recovered is money you told it came in. Tell it when something works, like "we signed 2 of those estimates for $31,000."</p>
+      <ul class="ledger" id="ledgerList"></ul>
+      <div class="actions"><button type="button" class="btn soft" id="closeMoney">Close</button></div>
+    </div>
+  </dialog>
 
   <!-- Connections panel -->
   <dialog id="connPanel" aria-labelledby="connTitle">

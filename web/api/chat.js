@@ -22,6 +22,25 @@ const SAVE_NOTE = {
   eager_input_streaming: true,
 };
 
+const LOG_MONEY = {
+  name: "log_money",
+  description:
+    "Add an item to the owner's money-found ledger. Use kind 'found' only when you have identified a specific money opportunity or leak in THIS business and given a dollar estimate with the math (for example unsigned estimates, slow call-backs, underpriced jobs). Use kind 'recovered' only when the owner tells you real money came in because of a move (a signed job, a recovered lead). Never log the same item twice, never log a guess with no math, and never log recovered money the owner did not report.",
+  input_schema: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: ["found", "recovered"] },
+      title: { type: "string", description: "Short label, like 'Unsigned estimates since June'." },
+      amount: { type: "number", description: "US dollars, a single number. For found, your middle estimate." },
+      math: { type: "string", description: "One line showing how you got the number, and whether it is an estimate." },
+    },
+    required: ["kind", "title", "amount", "math"],
+    additionalProperties: false,
+  },
+  strict: true,
+  eager_input_streaming: true,
+};
+
 export async function POST(request) {
   const blocked = guard(request);
   if (blocked) return jsonError(blocked, 429);
@@ -72,11 +91,18 @@ export async function POST(request) {
     await runLoop({
       system,
       messages,
-      tools: [...WEB_TOOLS(6, 4), SAVE_NOTE],
+      tools: [...WEB_TOOLS(6, 4), SAVE_NOTE, LOG_MONEY],
       effort: "medium",
       maxTokens: 32000,
       send,
       onToolUse: async (block) => {
+        if (block.name === "log_money") {
+          const m = block.input || {};
+          const ok = ["found", "recovered"].includes(m.kind) && typeof m.title === "string" && m.title.trim() && Number.isFinite(m.amount) && m.amount >= 0 && m.amount < 100_000_000 && typeof m.math === "string";
+          if (!ok) return { type: "tool_result", tool_use_id: block.id, content: "INVALID_INPUT: need kind, title, a dollar amount and the math.", is_error: true };
+          send({ t: "money", kind: m.kind, title: m.title.trim().slice(0, 120), amount: Math.round(m.amount), math: m.math.trim().slice(0, 300) });
+          return { type: "tool_result", tool_use_id: block.id, content: "Added to the money-found ledger." };
+        }
         if (block.name !== "save_note") {
           return { type: "tool_result", tool_use_id: block.id, content: "Unknown tool.", is_error: true };
         }

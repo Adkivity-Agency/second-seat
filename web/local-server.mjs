@@ -37,6 +37,9 @@ const LOCAL_NOTES = `
 - To save a lasting fact to the owner's notes, put it on its own line at the very end of your reply, in exactly this form, one fact per line:
   SAVE_NOTE[section]: the fact as one short sentence
   where section is one of business, offers, voice, numbers, decisions, competitors, sops, people. The app removes these lines and shows "Saved to your notes" instead. Never save passwords, keys, card or bank numbers, or customers' personal details.
+- To add to the owner's money-found ledger, put a line at the very end of your reply in exactly this form:
+  MONEY[found]: 12000 | Unsigned estimates since June | 8 open estimates x 10% x $15,000, an estimate
+  Use found only for a specific opportunity in this business with a dollar estimate and the math. Use MONEY[recovered] only when the owner reports real money that came in. Never log the same item twice.
 - Don't narrate your searches ("Let me look that up"). Just research quietly and answer.
 - Files the owner attaches are in your working folder. Read them with the Read tool.`;
 
@@ -66,14 +69,16 @@ function saveFiles(dir, files = []) {
 }
 
 // Filters SAVE_NOTE lines out of streamed text and turns them into note events.
-function noteFilter(emitText, emitNote) {
+function noteFilter(emitText, emitNote, emitMoney = () => {}) {
   let atLineStart = true;
   let holding = false;
   let hold = "";
-  const KEY = "SAVE_NOTE";
+  const KEYS = ["SAVE_NOTE", "MONEY"];
   const finishLine = (line) => {
     const m = line.match(/^\s*SAVE_NOTE\[(\w+)\]:\s*(.+?)\s*$/);
+    const g = line.match(/^\s*MONEY\[(found|recovered)\]:\s*\$?([\d,]+)\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*$/);
     if (m) emitNote(m[1], m[2]);
+    else if (g) emitMoney(g[1], Number(g[2].replace(/,/g, "")), g[3], g[4]);
     else emitText(line);
   };
   return {
@@ -83,9 +88,9 @@ function noteFilter(emitText, emitNote) {
         if (holding) {
           hold += c;
           if (c === "\n") { if (out) { emitText(out); out = ""; } finishLine(hold); hold = ""; holding = false; atLineStart = true; }
-          else if (!(KEY.startsWith(hold) || hold.startsWith(KEY))) { out += hold; hold = ""; holding = false; atLineStart = false; }
-        } else if (atLineStart && c === "S") {
-          holding = true; hold = "S";
+          else if (!KEYS.some((K) => K.startsWith(hold) || hold.startsWith(K))) { out += hold; hold = ""; holding = false; atLineStart = false; }
+        } else if (atLineStart && (c === "S" || c === "M")) {
+          holding = true; hold = c;
         } else {
           out += c;
           atLineStart = c === "\n";
@@ -122,7 +127,8 @@ function runClaude({ res, req, system, prompt, cwd, filterNotes }) {
 
   const tools = new Map();
   const filter = filterNotes
-    ? noteFilter((t) => send({ t: "text", text: t }), (section, note) => send({ t: "note", section, note }))
+    ? noteFilter((t) => send({ t: "text", text: t }), (section, note) => send({ t: "note", section, note }),
+        (kind, amount, title, math) => send({ t: "money", kind, amount, title: title.slice(0, 120), math: math.slice(0, 300) }))
     : { push: (t) => send({ t: "text", text: t }), end() {} };
   let buf = "";
   let gotText = false;
