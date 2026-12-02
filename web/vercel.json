@@ -1,16 +1,41 @@
 {
   "functions": {
-    "api/chat.js": { "maxDuration": 300 },
-    "api/research.js": { "maxDuration": 300 }
+    "api/chat.js": {
+      "maxDuration": 300
+    },
+    "api/research.js": {
+      "maxDuration": 300
+    },
+    "api/drive.js": {
+      "maxDuration": 300
+    },
+    "api/crm.js": {
+      "maxDuration": 60
+    }
   },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), microphone=(self)" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), geolocation=(), microphone=(self)"
+        }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/free",
+      "destination": "/free/index.html"
     }
   ]
 }

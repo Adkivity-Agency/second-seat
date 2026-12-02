@@ -12,6 +12,8 @@ Ask it what you'd ask a sharp partner riding in the passenger seat:
 
 It answers with your numbers, in your voice, and hands you a draft ready to send. You stay in control: it never sends, posts or publishes anything without your yes.
 
+Landing page: [second-seat-five.vercel.app/free](https://second-seat-five.vercel.app/free)
+
 ## Try it in your browser
 
 No sign-up: [second-seat-five.vercel.app](https://second-seat-five.vercel.app). Type your company name, trade and city. It reads your website, your reviews, your competitors and your market, then you chat with it. Your notes and every chat stay in your browser, listed in the sidebar.
