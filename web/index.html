@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Second Seat: an AI advisor for your home service business</title>
+  <meta name="description" content="Tell it about your company. It reads your website, your reviews and your market, then helps you get more leads, close more jobs and get your time back.">
+  <meta name="theme-color" content="#1E6B52">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6B52'/%3E%3Cpath d='M9 21c0-3 2.5-4.5 7-4.5S23 18 23 21' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='11' r='3.6' fill='white'/%3E%3C/svg%3E">
+  <link rel="canonical" href="https://second-seat-five.vercel.app/">
+  <meta property="og:title" content="Second Seat: an AI advisor for your home service business">
+  <meta property="og:description" content="Tell it about your company. It reads your website, your reviews and your market, then helps you run the business.">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span class="name">Second Seat</span>
+      <span class="tag">AI advisor</span>
+    </div>
+    <nav class="top-actions" id="topActions" hidden>
+      <button type="button" class="btn ghost" id="notesBtn">Your notes</button>
+      <button type="button" class="btn ghost" id="newChatBtn">New chat</button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 1. Start -->
+    <section id="start" class="view" aria-labelledby="startTitle" hidden>
+      <div class="intro">
+        <h1 id="startTitle">Your business advisor, ready in 3 minutes.</h1>
+        <p class="lead">Tell it about your company. It reads your website, your reviews, your competitors and your market, then you just ask it things like you'd ask a sharp partner.</p>
+      </div>
+
+      <form id="startForm" class="card form" novalidate>
+        <div class="field">
+          <label for="company">Company name</label>
+          <input id="company" name="company" autocomplete="organization" required placeholder="Example: Lakeside Roofing">
+        </div>
+        <div class="field">
+          <label for="trade">What do you do?</label>
+          <select id="trade" name="trade" required>
+            <option value="">Pick your trade</option>
+            <option>Roofing</option><option>HVAC</option><option>Plumbing</option><option>Electrical</option>
+            <option>Pest control</option><option>Landscaping and lawn care</option><option>Pool service</option>
+            <option>Garage doors</option><option>Remodeling</option><option>Painting</option><option>Cleaning</option>
+            <option>Solar</option><option>Windows and doors</option><option>Fencing</option><option>Tree service</option>
+            <option>Pressure washing</option><option>Flooring</option><option>Concrete</option><option>Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="city">City and state</label>
+          <input id="city" name="city" autocomplete="address-level2" required placeholder="Example: Tampa, FL">
+        </div>
+        <div class="field">
+          <label for="website">Website <span class="opt">optional</span></label>
+          <input id="website" name="website" type="url" inputmode="url" autocomplete="url" placeholder="yourcompany.com">
+        </div>
+        <details class="more">
+          <summary>Add more so it's sharper <span class="opt">optional</span></summary>
+          <div class="field">
+            <label for="gbp">Google Business Profile or Maps link</label>
+            <input id="gbp" name="gbp" type="url" inputmode="url" placeholder="Paste the link">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="revenue">Yearly revenue</label>
+              <select id="revenue" name="revenue">
+                <option value="">Skip</option><option>Under $500K</option><option>$500K to $1M</option>
+                <option>$1M to $3M</option><option>$3M to $10M</option><option>Over $10M</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="team">Team size</label>
+              <select id="team" name="team">
+                <option value="">Skip</option><option>Just me</option><option>2 to 5</option>
+                <option>6 to 15</option><option>16 to 50</option><option>Over 50</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="notes">Anything it should know?</label>
+            <textarea id="notes" name="notes" rows="3" placeholder="Example: We want more full replacements, not repairs. Leads come mostly from Google and referrals."></textarea>
+          </div>
+          <div class="field">
+            <span class="label" id="filesLabel">Price sheets, SOPs or reports</span>
+            <p class="hint">PDF, photo or text. Up to 3 MB each.</p>
+            <div class="file-row">
+              <label class="btn soft" for="startFiles">Add files</label>
+              <input id="startFiles" type="file" class="sr" multiple accept=".pdf,image/png,image/jpeg,image/webp,.txt,.md,.csv" aria-labelledby="filesLabel">
+              <ul class="chips" id="startFileList" aria-live="polite"></ul>
+            </div>
+          </div>
+        </details>
+
+        <p class="form-error" id="startError" role="alert" hidden></p>
+        <button type="submit" class="btn primary big">Learn my business</button>
+        <p class="fine">No sign-up. Your notes stay in this browser on this device. It's an AI, so double-check anything big before you act on it. <a href="/privacy.html">How your info is used</a>.</p>
+      </form>
+      <footer class="foot">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/accessibility.html">Accessibility</a>
+        <span>Made by Adkivity</span>
+      </footer>
+    </section>
+
+    <!-- 2. Learning -->
+    <section id="learning" class="view" aria-labelledby="learnTitle" hidden>
+      <h1 id="learnTitle" class="h2">Learning <span id="learnCompany"></span></h1>
+      <p class="lead small" id="learnLead">This takes 1 to 3 minutes. It's reading your site, your reviews and your market.</p>
+      <div class="card status-card">
+        <ol class="steps" id="steps" aria-live="polite"></ol>
+      </div>
+      <article class="card brain md" id="brainOut" aria-live="off" hidden></article>
+      <p class="form-error" id="learnError" role="alert" hidden></p>
+      <div class="actions" id="learnActions" hidden>
+        <button type="button" class="btn primary big" id="toChat">Looks right, let's talk</button>
+        <button type="button" class="btn soft" id="redo">Start over</button>
+      </div>
+    </section>
+
+    <!-- 3. Chat -->
+    <section id="chat" class="view chat" aria-label="Chat with your advisor" hidden>
+      <div class="thread" id="thread" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="suggest" id="suggest"></div>
+      <form class="composer" id="composer">
+        <ul class="chips" id="chatFileList"></ul>
+        <div class="bar">
+          <label class="icon-btn" for="chatFiles" title="Attach a file">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5 8.4 14.6a2 2 0 0 0 2.8 2.8l8-8a4 4 0 0 0-5.6-5.7l-8.1 8.1a6 6 0 0 0 8.5 8.5L20 14.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span class="sr">Attach a file</span>
+          </label>
+          <input id="chatFiles" type="file" class="sr" multiple accept=".pdf,image/png,image/jpeg,image/webp,.txt,.md,.csv">
+          <label for="input" class="sr">Ask your advisor</label>
+          <textarea id="input" rows="1" placeholder="Ask me anything"></textarea>
+          <button type="button" class="icon-btn" id="micBtn" hidden aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span class="sr">Talk instead of typing</span>
+          </button>
+          <button type="submit" class="icon-btn send" id="sendBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="sr">Send</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Notes panel -->
+  <dialog id="notesPanel" aria-labelledby="notesTitle">
+    <div class="panel">
+      <h2 id="notesTitle" class="h2">Your notes</h2>
+      <p class="hint">This is what your advisor knows about your business. Fix anything that's wrong and save.</p>
+      <label for="brainEdit" class="sr">Your notes</label>
+      <textarea id="brainEdit" rows="16"></textarea>
+      <div class="actions">
+        <button type="button" class="btn primary" id="saveNotes">Save notes</button>
+        <button type="button" class="btn soft" id="closeNotes">Close</button>
+      </div>
+      <div class="danger">
+        <button type="button" class="btn ghost" id="eraseBtn">Erase everything and start over</button>
+        <button type="button" class="btn danger-btn" id="eraseConfirm" hidden>Yes, erase it all</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

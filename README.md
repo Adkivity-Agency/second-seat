@@ -12,17 +12,23 @@ Ask it what you'd ask a sharp partner riding in the passenger seat:
 
 It answers with your numbers, in your voice, and hands you a draft ready to send. You stay in control: it never sends, posts or publishes anything without your yes.
 
-## What you need
+## Try it in your browser
+
+No sign-up: [second-seat-five.vercel.app](https://second-seat-five.vercel.app). Type your company name, trade and city. It reads your website, your reviews, your competitors and your market, then you chat with it. Your notes stay in your browser.
+
+## Use it inside Claude Code
+
+### What you need
 
 - A paid Claude plan (Pro or Max)
 - Claude Code, in the Claude desktop app or the terminal
 
-## Install (2 minutes)
+### Install (2 minutes)
 
 In Claude Code, type:
 
 ```
-/plugin marketplace add adkivity/second-seat
+/plugin marketplace add Adkivity-Agency/second-seat
 /plugin install second-seat@second-seat
 ```
 
@@ -59,6 +65,10 @@ Everything else, just ask.
 ## Your data
 
 Your notes live in a folder on your computer (`~/SecondSeat/brain`) as plain text files you can open, edit or delete. Second Seat never asks for passwords or card numbers and won't save them.
+
+## Run your own copy of the web app
+
+The `web` folder is a small Vercel app (plain HTML and two serverless functions on the Claude API). Deploy that folder to Vercel and set `ANTHROPIC_API_KEY` in the project's environment variables. The advisor's playbooks live in `plugins/second-seat`; after editing them, run `npm run build:knowledge` in `web` so the web app uses the same ones.
 
 ## Want it set up for you?
 

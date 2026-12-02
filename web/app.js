@@ -1,0 +1,484 @@
+// Second Seat web. No accounts: each browser keeps its own company profile,
+// notes ("brain") and chat in localStorage. The server is stateless.
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const KEY = "secondseat.v1";
+  const MAX_FILE = 3 * 1024 * 1024;
+
+  let state = load() || { profile: null, brain: "", chat: [] };
+  let busy = false;
+  let pendingStartFiles = [];
+  let pendingChatFiles = [];
+
+  // ---------- storage ----------
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
+  }
+  function save() {
+    state.chat = state.chat.slice(-60);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full: keep going in memory */ }
+  }
+
+  // ---------- views ----------
+  function show(view) {
+    for (const v of ["start", "learning", "chat"]) $(v).hidden = v !== view;
+    $("topActions").hidden = view !== "chat";
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- markdown (escape first, then a small safe subset) ----------
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+    return s;
+  }
+  function md(src) {
+    const lines = String(src || "").replace(/\r/g, "").split("\n");
+    let html = "", list = null, para = [];
+    const flushPara = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; } };
+    const flushList = () => { if (list) { html += `</${list}>`; list = null; } };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const t = line.trim();
+      if (!t) { flushPara(); flushList(); continue; }
+      let m;
+      if ((m = t.match(/^(#{1,4})\s+(.*)$/))) {
+        flushPara(); flushList();
+        const lvl = Math.min(m[1].length + 0, 3);
+        html += `<h${lvl}>${inline(m[2])}</h${lvl}>`;
+      } else if (/^\|.*\|$/.test(t) && i + 1 < lines.length && /^\|?\s*:?-{2,}/.test(lines[i + 1].trim())) {
+        flushPara(); flushList();
+        const row = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const head = row(t);
+        i += 1;
+        let body = "";
+        while (i + 1 < lines.length && /^\|.*\|$/.test(lines[i + 1].trim())) {
+          i += 1;
+          body += `<tr>${row(lines[i]).map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`;
+        }
+        html += `<div class="table"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+      } else if ((m = t.match(/^[-*]\s+(.*)$/))) {
+        flushPara();
+        if (list !== "ul") { flushList(); html += "<ul>"; list = "ul"; }
+        html += `<li>${inline(m[1])}</li>`;
+      } else if ((m = t.match(/^\d+[.)]\s+(.*)$/))) {
+        flushPara();
+        if (list !== "ol") { flushList(); html += "<ol>"; list = "ol"; }
+        html += `<li>${inline(m[1])}</li>`;
+      } else if ((m = t.match(/^>\s?(.*)$/))) {
+        flushPara(); flushList();
+        html += `<blockquote>${inline(m[1])}</blockquote>`;
+      } else if (/^(-{3,}|\*{3,})$/.test(t)) {
+        flushPara(); flushList();
+      } else {
+        flushList();
+        para.push(t);
+      }
+    }
+    flushPara(); flushList();
+    return html;
+  }
+
+  // ---------- streaming ----------
+  async function stream(url, payload, onEvent) {
+    let res;
+    try {
+      res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    } catch {
+      onEvent({ t: "error", text: "Couldn't reach the server. Check your connection and try again." });
+      return;
+    }
+    if (!res.ok || !res.body) {
+      let text = "Something went wrong. Try again.";
+      try { const j = await res.json(); if (j.error) text = j.error; } catch { /* keep default */ }
+      if (res.status === 413) text = "Those files are too big together. Try one at a time, under 3 MB.";
+      onEvent({ t: "error", text });
+      return;
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("data: ")) {
+            try { onEvent(JSON.parse(line.slice(6))); } catch { /* skip bad line */ }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- files ----------
+  function readFile(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve({ name: file.name, type: file.type || guessType(file.name), data: String(r.result).split(",")[1] || "" });
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+  function guessType(name) {
+    if (/\.md$/i.test(name)) return "text/markdown";
+    if (/\.csv$/i.test(name)) return "text/csv";
+    if (/\.txt$/i.test(name)) return "text/plain";
+    return "";
+  }
+  async function addFiles(input, list, target, errorEl) {
+    const files = [...input.files];
+    input.value = "";
+    for (const f of files) {
+      if (f.size > MAX_FILE) { if (errorEl) { errorEl.textContent = `${f.name} is over 3 MB. Try a smaller copy.`; errorEl.hidden = false; } continue; }
+      if (target.length >= 5) break;
+      try { target.push(await readFile(f)); } catch { /* skip unreadable file */ }
+    }
+    renderChips(list, target);
+  }
+  function renderChips(list, target) {
+    list.innerHTML = "";
+    target.forEach((f, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>${esc(f.name)}</span><button type="button" aria-label="Remove ${esc(f.name)}">&times;</button>`;
+      li.querySelector("button").onclick = () => { target.splice(i, 1); renderChips(list, target); };
+      list.appendChild(li);
+    });
+  }
+
+  // ---------- 1. start ----------
+  $("startFiles").addEventListener("change", (e) => addFiles(e.target, $("startFileList"), pendingStartFiles, $("startError")));
+  $("startForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const profile = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v).trim()]));
+    const missing = [];
+    if (!profile.company) missing.push("company name");
+    if (!profile.trade) missing.push("trade");
+    if (!profile.city) missing.push("city and state");
+    if (missing.length) {
+      $("startError").textContent = `Add your ${missing.join(", ")} to start.`;
+      $("startError").hidden = false;
+      return;
+    }
+    $("startError").hidden = true;
+    state.profile = profile;
+    save();
+    learn();
+  });
+
+  // ---------- 2. learning ----------
+  async function learn() {
+    show("learning");
+    $("learnCompany").textContent = state.profile.company;
+    $("steps").innerHTML = "";
+    $("brainOut").hidden = true;
+    $("brainOut").innerHTML = "";
+    $("learnError").hidden = true;
+    $("learnActions").hidden = true;
+    $("learnLead").textContent = "This takes 1 to 3 minutes. It's reading your site, your reviews and your market. Keep this page open.";
+
+    let text = "";
+    let raf = 0;
+    const addStep = (label) => {
+      const prev = $("steps").querySelector(".now");
+      if (prev) prev.classList.remove("now");
+      const li = document.createElement("li");
+      li.className = "now";
+      li.textContent = label;
+      $("steps").appendChild(li);
+      const all = $("steps").children;
+      if (all.length > 8) all[0].remove();
+    };
+    addStep("Getting started");
+
+    await stream("/api/research", { ...state.profile, files: pendingStartFiles }, (ev) => {
+      if (ev.t === "status") addStep(ev.text);
+      if (ev.t === "text") {
+        text += ev.text;
+        $("brainOut").hidden = false;
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; $("brainOut").innerHTML = md(text.slice(text.indexOf("#") >= 0 ? text.indexOf("#") : 0)); });
+      }
+      if (ev.t === "error") { $("learnError").textContent = ev.text; $("learnError").hidden = false; }
+    });
+
+    const prev = $("steps").querySelector(".now");
+    if (prev) prev.classList.remove("now");
+    const start = text.indexOf("#");
+    const brain = (start >= 0 ? text.slice(start) : text).trim();
+    if (brain) {
+      state.brain = brain;
+      state.researched = true;
+      state.chat = [];
+      pendingStartFiles = [];
+      save();
+      $("brainOut").innerHTML = md(brain);
+      $("learnLead").textContent = "Here's what it learned. You can fix anything later under Your notes.";
+      $("toChat").textContent = "Looks right, let's talk";
+    } else {
+      $("learnLead").textContent = "It couldn't finish learning this time.";
+      $("toChat").textContent = "Skip and chat anyway";
+      state.researched = false;
+      if (!state.brain) state.brain = profileNotes();
+      save();
+    }
+    $("learnActions").hidden = false;
+    $("toChat").focus();
+  }
+  function profileNotes() {
+    const p = state.profile || {};
+    return [`# ${p.company || "My company"}: from the start form`, "## Business",
+      `- Trade: ${p.trade || "unknown"}`, `- City: ${p.city || "unknown"}`, `- Website: ${p.website || "unknown"}`,
+      `- Revenue: ${p.revenue || "unknown"}`, `- Team: ${p.team || "unknown"}`, p.notes ? `- From the owner: ${p.notes}` : ""].filter(Boolean).join("\n");
+  }
+  $("toChat").addEventListener("click", () => openChat());
+  $("redo").addEventListener("click", () => { show("start"); $("company").focus(); });
+
+  // ---------- 3. chat ----------
+  function openChat() {
+    show("chat");
+    renderThread();
+    $("input").focus();
+  }
+
+  function suggestions() {
+    const p = state.profile || {};
+    return [
+      "What should I fix first to make more money?",
+      "Write the text my techs send to ask for a Google review",
+      `What should we post this week for ${p.trade ? p.trade.toLowerCase() : "the business"}?`,
+      "Who's my toughest competitor and how do I beat them?",
+      "Are we priced right? Walk me through it",
+    ];
+  }
+
+  function renderThread() {
+    const thread = $("thread");
+    thread.innerHTML = "";
+    const name = state.profile?.company || "your business";
+    const opener = state.researched === false
+      ? `I couldn't finish reading up on ${name} yet, so I'm working from what you told me. Ask me anything`
+      : `I've read up on ${name}. Ask me anything`;
+    const hello = { role: "assistant", content: `${opener}: leads, reviews, pricing, hiring, what to post, a tough customer. Tell me when something changes and I'll remember it.\n\nI'm an AI, so double-check anything big before you act on it.` };
+    thread.appendChild(msgEl(hello));
+    for (const m of state.chat) thread.appendChild(msgEl(m));
+    renderSuggest();
+    scrollDown();
+  }
+  function renderSuggest() {
+    const box = $("suggest");
+    box.innerHTML = "";
+    if (state.chat.length) return;
+    for (const s of suggestions()) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = s;
+      b.onclick = () => { $("input").value = s; send(); };
+      box.appendChild(b);
+    }
+  }
+
+  function msgEl(m) {
+    const el = document.createElement("div");
+    if (m.role === "user") {
+      el.className = "msg user";
+      el.textContent = m.content;
+      if (m.files?.length) {
+        const a = document.createElement("div");
+        a.className = "att";
+        a.textContent = `Attached: ${m.files.join(", ")}`;
+        el.appendChild(a);
+      }
+      return el;
+    }
+    el.className = "msg ai";
+    const body = document.createElement("div");
+    body.className = "md";
+    body.innerHTML = md(m.content);
+    el.appendChild(body);
+    if (m.error) {
+      const e = document.createElement("p");
+      e.className = "err";
+      e.textContent = m.error;
+      el.appendChild(e);
+    }
+    for (const n of m.notes || []) {
+      const s = document.createElement("div");
+      s.className = "saved";
+      s.textContent = `Saved to your notes: ${n}`;
+      el.appendChild(s);
+    }
+    if (m.sources?.length) el.appendChild(sourcesEl(m.sources));
+    if (m.content && state.chat.includes(m)) el.appendChild(toolsEl(m));
+    return el;
+  }
+  function sourcesEl(items) {
+    const d = document.createElement("details");
+    d.className = "sources";
+    d.innerHTML = `<summary>Sources (${items.length})</summary><ol>${items.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></li>`).join("")}</ol>`;
+    return d;
+  }
+  function toolsEl(m) {
+    const row = document.createElement("div");
+    row.className = "msg-tools";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn soft";
+    copy.textContent = "Copy";
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(m.content); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy"; }
+      setTimeout(() => (copy.textContent = "Copy"), 1800);
+    };
+    row.appendChild(copy);
+    return row;
+  }
+  function scrollDown() {
+    requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }));
+  }
+
+  async function send() {
+    const input = $("input");
+    const text = input.value.trim();
+    if (!text || busy) return;
+    busy = true;
+    $("sendBtn").disabled = true;
+    input.value = "";
+    autosize();
+    $("suggest").innerHTML = "";
+
+    const files = pendingChatFiles;
+    pendingChatFiles = [];
+    renderChips($("chatFileList"), pendingChatFiles);
+
+    const userMsg = { role: "user", content: text, files: files.map((f) => f.name) };
+    state.chat.push(userMsg);
+    save();
+    $("thread").appendChild(msgEl(userMsg));
+
+    const ai = { role: "assistant", content: "", sources: [], notes: [] };
+    const el = document.createElement("div");
+    el.className = "msg ai";
+    el.innerHTML = `<div class="working">Thinking</div><div class="md"></div>`;
+    $("thread").appendChild(el);
+    scrollDown();
+    const working = el.querySelector(".working");
+    const body = el.querySelector(".md");
+    let raf = 0;
+
+    const history = state.chat.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
+    await stream("/api/chat", { brain: state.brain, messages: history, files }, (ev) => {
+      if (ev.t === "status") working.textContent = ev.text;
+      if (ev.t === "text") {
+        ai.content += ev.text;
+        working.textContent = "Writing";
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; body.innerHTML = md(ai.content); });
+      }
+      if (ev.t === "sources") ai.sources.push(...ev.items);
+      if (ev.t === "note") { ai.notes.push(ev.note); addNote(ev.section, ev.note); }
+      if (ev.t === "error") ai.error = ev.text;
+    });
+
+    if (ai.content || ai.error) {
+      if (ai.content) state.chat.push(ai);
+      else state.chat.pop(); // nothing came back: drop the question so they can retry
+      save();
+    }
+    el.replaceWith(msgEl(ai));
+    if (!ai.content && ai.error) input.value = text;
+    busy = false;
+    $("sendBtn").disabled = false;
+    scrollDown();
+    input.focus();
+  }
+
+  function addNote(section, note) {
+    const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const head = "## Notes from our chats";
+    if (!state.brain.includes(head)) state.brain = `${state.brain.trim()}\n\n${head}`;
+    state.brain = `${state.brain}\n- ${date} (${section}): ${note}`;
+    save();
+  }
+
+  $("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
+  $("input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && window.matchMedia("(pointer: fine)").matches) {
+      e.preventDefault();
+      send();
+    }
+  });
+  function autosize() {
+    const t = $("input");
+    t.style.height = "auto";
+    t.style.height = `${Math.min(t.scrollHeight, 180)}px`;
+  }
+  $("input").addEventListener("input", autosize);
+  $("chatFiles").addEventListener("change", (e) => addFiles(e.target, $("chatFileList"), pendingChatFiles, null));
+
+  // Voice input, where the browser supports it.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const mic = $("micBtn");
+    mic.hidden = false;
+    let rec = null;
+    mic.addEventListener("click", () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      const base = $("input").value ? `${$("input").value.trim()} ` : "";
+      rec.onresult = (e) => {
+        $("input").value = base + [...e.results].map((r) => r[0].transcript).join("");
+        autosize();
+      };
+      rec.onend = () => { rec = null; mic.setAttribute("aria-pressed", "false"); $("input").focus(); };
+      mic.setAttribute("aria-pressed", "true");
+      rec.start();
+    });
+  }
+
+  // ---------- top bar + notes ----------
+  $("newChatBtn").addEventListener("click", () => {
+    if (busy) return;
+    state.chat = [];
+    save();
+    renderThread();
+    $("input").focus();
+  });
+  $("notesBtn").addEventListener("click", () => {
+    $("brainEdit").value = state.brain || "";
+    $("eraseConfirm").hidden = true;
+    $("notesPanel").showModal();
+  });
+  $("closeNotes").addEventListener("click", () => $("notesPanel").close());
+  $("saveNotes").addEventListener("click", () => {
+    state.brain = $("brainEdit").value;
+    save();
+    $("saveNotes").textContent = "Saved";
+    setTimeout(() => { $("saveNotes").textContent = "Save notes"; $("notesPanel").close(); }, 700);
+  });
+  $("eraseBtn").addEventListener("click", () => { $("eraseConfirm").hidden = false; $("eraseConfirm").focus(); });
+  $("eraseConfirm").addEventListener("click", () => {
+    localStorage.removeItem(KEY);
+    state = { profile: null, brain: "", chat: [] };
+    $("notesPanel").close();
+    $("startForm").reset();
+    show("start");
+  });
+
+  // ---------- boot ----------
+  if (state.profile && state.brain) openChat();
+  else show("start");
+})();
